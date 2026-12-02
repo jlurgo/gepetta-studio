@@ -50,13 +50,21 @@ function showTool(tool: StageTool) {
   useLayers.setState({ panel: "tool" });
 }
 
-/** Choosing a camera as the tool asks where its photos go (the cell is picked in the timeline). */
-export function chooseCamera(rigId: string) {
+/**
+ * Asks where a camera's photos go (the cell is picked in the timeline), or
+ * stops asking. With `onlyUnplaced` (the camera's button in the bar), a camera
+ * whose live view already is on a cell is just chosen: it is moved from its
+ * panel («Cambiar de celda»), not by every click on it.
+ */
+export function chooseCamera(rigId: string, onlyUnplaced = false) {
   const camera = useCamera.getState();
   usePaint.getState().setTool("camera");
   useLayers.setState({ panel: "tool" });
   if (camera.picking === rigId) camera.cancelPicking();
-  else camera.startPicking(rigId);
+  else if (onlyUnplaced && camera.rigs.find((r) => r.id === rigId)?.live) {
+    camera.cancelPicking();
+    camera.activate(rigId);
+  } else camera.startPicking(rigId);
 }
 
 function CameraTool({ rig, index }: { rig: Rig; index: number }) {
@@ -71,8 +79,8 @@ function CameraTool({ rig, index }: { rig: Rig; index: number }) {
       className={`camera-tool${active ? " active" : ""}${picking ? " picking" : ""}${rig.enabled ? "" : " off"}${rig.recording ? " recording" : ""}${rig.error ? " error" : ""}`}
       style={{ ["--rig" as string]: rigColor(index) }}
       aria-pressed={active}
-      title={`${label}${state ? ` (${state})` : ""}: tocala y después la celda donde van sus fotos (C)`}
-      onClick={() => chooseCamera(rig.id)}
+      title={`${label}${state ? ` (${state})` : ""}${rig.live ? "" : ": tocala y después la celda donde van sus fotos (C)"}`}
+      onClick={() => chooseCamera(rig.id, true)}
     >
       <Icon name="camera" size={18} />
       <span className="camera-tool-badge">{index + 1}</span>
