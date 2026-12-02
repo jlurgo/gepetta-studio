@@ -99,6 +99,12 @@ describe("applyTrackControl", () => {
     expect(await sentMode("focusMode")).toEqual({ focusMode: "manual" });
     expect(await sentMode("exposureMode")).toEqual({ exposureMode: "manual" });
   });
+  it("does not send along a focus distance the camera would refuse (it made every other change fail)", async () => {
+    let sent: unknown = null;
+    const track = { getCapabilities: () => ({ focusDistance: { min: 0.1, max: 4.08, step: 0.01 } }), getSettings: () => ({ focusMode: "manual", focusDistance: 10 }), applyConstraints: async (c: { advanced: unknown[] }) => void (sent = c.advanced[0]) } as unknown as MediaStreamTrack;
+    await applyTrackControl(track, zoom, 2);
+    expect(sent).toEqual({ zoom: 2 });
+  });
   it("leaves an automatic focus alone, and a change of the focus mode itself", async () => {
     expect(await asked({ focusMode: "continuous", focusDistance: 0.26 }, zoom, 2)).toEqual({ zoom: 2 });
     expect(await asked({ focusMode: "manual", focusDistance: 0.26 }, focusMode, "continuous")).toEqual({ focusMode: "continuous" });

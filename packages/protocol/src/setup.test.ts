@@ -30,7 +30,8 @@ describe("camera setups", () => {
   it("asks only for what differs and the camera has", () => {
     const now = phone();
     expect(setupStep(now, { zoom: 2 }, "zoom")).toBeNull();
-    expect(setupStep(now, { zoom: 20 }, "zoom")?.value).toBe(8);
+    expect(setupStep(now, { zoom: 20 }, "zoom")).toBeNull();
+    expect(setupStep(now, { zoom: 8.02 }, "zoom")?.value).toBe(8);
     expect(setupStep(now, { exposureMode: "manual" }, "exposureMode")?.value).toBe("manual");
     expect(setupStep(now, { exposureMode: "single-shot" }, "exposureMode")).toBeNull();
     expect(setupStep(now, { iso: 400 }, "iso")).toBeNull();

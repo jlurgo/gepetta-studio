@@ -145,9 +145,14 @@ export async function applyTrackControl(track: MediaStreamTrack, control: Camera
     }
   }
   // Chrome on Android turns a manual focus distance into its inverse (0.26 ↔ 3.85) each time anything
-  // else is set without it: a manual focus always goes along, as it is.
+  // else is set without it: a manual focus always goes along, as it is. Not a distance the camera would
+  // refuse, though: a focus made manual without a distance reports one out of its range (a moto g: 10,
+  // of at most 4), and sent along it made every other change fail.
   const settings = track.getSettings() as Caps;
-  if (constraint.focusMode === undefined && settings.focusMode === "manual" && typeof settings.focusDistance === "number") {
+  const reach = ((track.getCapabilities?.() ?? {}) as Caps).focusDistance as { min?: number; max?: number } | undefined;
+  const distance = settings.focusDistance;
+  const sane = typeof distance === "number" && (typeof reach?.min !== "number" || distance >= reach.min) && (typeof reach?.max !== "number" || distance <= reach.max);
+  if (constraint.focusMode === undefined && settings.focusMode === "manual" && sane) {
     constraint.focusMode = "manual";
     constraint.focusDistance = settings.focusDistance;
   }

@@ -15,7 +15,8 @@ export function snapshotControls(controls: CameraControl[]): ControlValues {
   const values: ControlValues = {};
   for (const c of controls) {
     if (!HELD.has(c.kind) || !("value" in c)) continue;
-    if (c.kind === "range" && c.auto) continue;
+    // Not a value out of its range either: a camera that does not know says anything (a phone's focus just made manual).
+    if (c.kind === "range" && (c.auto || c.value < c.min || c.value > c.max)) continue;
     values[c.key] = c.value as ControlValue;
   }
   return values;
@@ -60,6 +61,8 @@ export function setupStep(controls: CameraControl[], wanted: ControlValues, key:
   if (control.kind !== "range" || typeof value !== "number") return null;
   const mode = control.manualMode ? wanted[control.manualMode] : undefined;
   if (mode !== undefined && mode !== "manual") return null;
+  // Out of this camera's range (another model's configuration, or a value it never really had): left as it is.
+  if (value < control.min - control.step / 2 || value > control.max + control.step / 2) return null;
   const fitted = Math.min(control.max, Math.max(control.min, value));
   return control.auto || Math.abs(fitted - control.value) > control.step / 2 ? { control, value: fitted } : null;
 }
