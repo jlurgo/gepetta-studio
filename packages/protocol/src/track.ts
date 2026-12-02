@@ -66,7 +66,40 @@ export function modeStuck(track: MediaStreamTrack, control: CameraControl, value
   return (track.getSettings() as Caps)[control.key] !== "continuous";
 }
 
-export function readTrackControls(track: MediaStreamTrack, android = onAndroid()): CameraControl[] {
+/**
+ * Whether the values a camera takes for `key` are worth measuring: for now, a
+ * phone's color temperature (see ANDROID_TEMPERATURES; which presets it has
+ * depends on the phone).
+ */
+export function worthMeasuring(track: MediaStreamTrack, android = onAndroid()): boolean {
+  const caps = (track.getCapabilities?.() ?? {}) as Caps;
+  const range = caps.colorTemperature as { min?: number; max?: number } | undefined;
+  return android && typeof range?.min === "number" && typeof range.max === "number" && range.min < range.max;
+}
+
+/**
+ * Asks the camera for each color temperature it may have and keeps the ones it
+ * says it set: the values this very camera takes. It leaves the white balance
+ * manual, which Chrome on Android only undoes by opening the camera again.
+ */
+export async function measureTemperatures(track: MediaStreamTrack, settle = 400): Promise<number[]> {
+  const caps = (track.getCapabilities?.() ?? {}) as Caps;
+  const range = caps.colorTemperature as { min: number; max: number };
+  const read = () => (track.getSettings() as Caps).colorTemperature;
+  const taken = new Set<number>();
+  for (const asked of ANDROID_TEMPERATURES.filter((t) => t >= range.min && t <= range.max)) {
+    const before = read();
+    await track.applyConstraints({ advanced: [{ whiteBalanceMode: "manual", colorTemperature: asked } as MediaTrackConstraintSet] });
+    // What it set shows a moment later; one that maps to the value before never changes, and takes the whole wait.
+    for (let waited = 0; waited < settle && read() === before; waited += 30) await new Promise((r) => setTimeout(r, 30));
+    const got = read();
+    if (typeof got === "number" && got >= range.min && got <= range.max) taken.add(got);
+  }
+  return [...taken].sort((a, b) => a - b);
+}
+
+/** `measured`: the values this camera was found to take (measureTemperatures), by control; without them a phone's usual ones are assumed. */
+export function readTrackControls(track: MediaStreamTrack, android = onAndroid(), measured: Record<string, number[] | undefined> = {}): CameraControl[] {
   const caps = (track.getCapabilities?.() ?? {}) as Caps;
   const settings = track.getSettings() as Caps;
   const controls: CameraControl[] = [];
@@ -89,7 +122,7 @@ export function readTrackControls(track: MediaStreamTrack, android = onAndroid()
     const value = typeof settings[key] === "number" ? (settings[key] as number) : range.min;
     const modes = meta.manualMode ? caps[meta.manualMode] : null;
     const auto = Array.isArray(modes) && ["continuous", "single-shot"].includes(modeOf(settings[meta.manualMode!], modes));
-    const values = android && key === "colorTemperature" ? ANDROID_TEMPERATURES.filter((t) => t >= range.min! && t <= range.max!) : [];
+    const values = measured[key] ?? (android && key === "colorTemperature" ? ANDROID_TEMPERATURES.filter((t) => t >= range.min! && t <= range.max!) : []);
     controls.push({ kind: "range", key, label: meta.label, min: range.min, max: range.max, step, value, manualMode: meta.manualMode, auto, ...(values.length > 1 ? { values } : {}) });
   }
   if (caps.torch === true) controls.push({ kind: "toggle", key: "torch", label: "Linterna", value: settings.torch === true });

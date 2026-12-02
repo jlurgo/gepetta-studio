@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyTrackControl, modeStuck, readTrackControls } from "./track";
+import { applyTrackControl, measureTemperatures, modeStuck, readTrackControls, worthMeasuring } from "./track";
 
 const fakeTrack = (caps: Record<string, unknown>, settings: Record<string, unknown>) => ({ getCapabilities: () => caps, getSettings: () => settings }) as unknown as MediaStreamTrack;
 
@@ -30,6 +30,24 @@ describe("the values a device takes", () => {
   it("lists the white balance presets of a phone, within its range", () => {
     const wb = readTrackControls(fakeTrack({ ...CAPS, colorTemperature: { min: 2850, max: 6000, step: 50 } }, settings), true).find((c) => c.key === "colorTemperature");
     expect(wb).toMatchObject({ values: [2850, 2950, 4250, 4600, 5000, 6000] });
+  });
+  it("measures the ones this phone has", async () => {
+    // A phone without twilight nor shade: it gives the nearest it has.
+    const has = [2850, 2950, 4250, 5000, 6000];
+    const state: Record<string, unknown> = { whiteBalanceMode: "continuous", colorTemperature: 0 };
+    const track = {
+      getCapabilities: () => CAPS,
+      getSettings: () => state,
+      applyConstraints: async (c: { advanced: { colorTemperature: number }[] }) => {
+        const asked = c.advanced[0]!.colorTemperature;
+        state.colorTemperature = has.reduce((best, x) => (Math.abs(x - asked) < Math.abs(best - asked) ? x : best));
+      },
+    } as unknown as MediaStreamTrack;
+    expect(worthMeasuring(track, true)).toBe(true);
+    expect(worthMeasuring(track, false)).toBe(false);
+    const measured = await measureTemperatures(track, 30);
+    expect(measured).toEqual(has);
+    expect(readTrackControls(track, true, { colorTemperature: measured }).find((c) => c.key === "colorTemperature")).toMatchObject({ values: has });
   });
   it("leaves a webcam's white balance on its steps", () => {
     const wb = readTrackControls(fakeTrack(CAPS, settings), false).find((c) => c.key === "colorTemperature");

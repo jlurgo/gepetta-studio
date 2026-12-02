@@ -5,7 +5,9 @@ import {
   type DesktopMessage,
   applyTrackControl,
   modeStuck,
+  measureTemperatures,
   readTrackControls,
+  worthMeasuring,
 } from "@gepetta/protocol";
 import { setupHelp, statusPill } from "./common";
 import { Connection } from "./connection";
@@ -174,8 +176,49 @@ export function renderLive(root: HTMLElement) {
     video.srcObject = stream;
     // Not for ever: with the camera busy elsewhere (another tab), the picture never comes.
     await Promise.race([video.play().catch(() => {}), new Promise((r) => setTimeout(r, 3000))]);
+    if (await measureCamera()) return startCamera();
     refreshControls();
     void checkMultipleCameras();
+    return true;
+  }
+
+  /** The values each camera of this phone was found to take (see measureCamera), kept between visits; null: could not be measured. */
+  const found = new Map<string, number[] | null>();
+  const measuredKey = () => `${MEASURED}.${(track?.getSettings().deviceId ?? "") || facing}`;
+  function measured(): Record<string, number[] | undefined> {
+    const key = measuredKey();
+    if (!found.has(key)) {
+      try {
+        const saved = JSON.parse(recall(key) ?? "null");
+        if (Array.isArray(saved) && saved.every((v) => typeof v === "number")) found.set(key, saved);
+      } catch {
+        // Measured again.
+      }
+    }
+    return { colorTemperature: found.get(key) ?? undefined };
+  }
+
+  /**
+   * The first time a camera is opened, finds the white balances it really has
+   * (each phone has its own few), so the computer offers those and no others.
+   * It takes a couple of seconds, with the colors changing. True when it
+   * measured: the camera has to be opened again, the only way back to automatic.
+   */
+  async function measureCamera(): Promise<boolean> {
+    if (!track || !worthMeasuring(track)) return false;
+    const key = measuredKey();
+    measured();
+    if (found.has(key)) return false;
+    // Set before measuring: whatever happens, once per camera.
+    found.set(key, null);
+    try {
+      toast("Midiendo el balance de blancos de esta cámara…");
+      const values = await measureTemperatures(track);
+      found.set(key, values);
+      remember(key, JSON.stringify(values));
+    } catch (error) {
+      console.warn("measureTemperatures", error);
+    }
     return true;
   }
 
@@ -211,6 +254,8 @@ export function renderLive(root: HTMLElement) {
   // camera again and the lens moves by itself, even with manual focus).
   const PHOTO_FROM = "gepetta.photoFrom";
   // The long side of the video (and so of a photo that comes from it): bigger is slower to watch.
+  /** The values each camera takes, measured once (see measureCamera). */
+  const MEASURED = "gepetta.measured.v1";
   const LIVE_SIZE = "gepetta.liveSize";
   const SIZES = [
     { value: "1920", label: "1920 × 1080" },
@@ -235,7 +280,7 @@ export function renderLive(root: HTMLElement) {
   }
 
   function refreshControls() {
-    controls = track ? [...ownControls(), ...readTrackControls(track)] : [];
+    controls = track ? [...ownControls(), ...readTrackControls(track, undefined, measured())] : [];
     sendControls();
     if (!dragging) renderControls();
   }
@@ -267,7 +312,7 @@ export function renderLive(root: HTMLElement) {
    */
   async function reopenWith(mode: string | null, before = controls) {
     if (!(await startCamera()) || !track) return;
-    const fresh = readTrackControls(track);
+    const fresh = readTrackControls(track, undefined, measured());
     for (const was of before) {
       const now = fresh.find((c) => c.key === was.key);
       if (!now || was.key === mode || !("value" in was) || !("value" in now) || was.value === now.value) continue;
