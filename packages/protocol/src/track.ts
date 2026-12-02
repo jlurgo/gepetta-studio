@@ -129,7 +129,7 @@ export function readTrackControls(track: MediaStreamTrack, android = onAndroid()
   return controls;
 }
 
-export async function applyTrackControl(track: MediaStreamTrack, control: CameraControl, value: ControlValue) {
+export async function applyTrackControl(track: MediaStreamTrack, control: CameraControl, value: ControlValue, android = onAndroid(), settle = 700) {
   const constraint: Caps = { [control.key]: value };
   // A manual value only sticks if its mode is manual (e.g. focus distance needs focusMode=manual).
   if (control.kind === "range" && control.manualMode) constraint[control.manualMode] = "manual";
@@ -155,6 +155,14 @@ export async function applyTrackControl(track: MediaStreamTrack, control: Camera
   if (constraint.focusMode === undefined && settings.focusMode === "manual" && sane) {
     constraint.focusMode = "manual";
     constraint.focusDistance = settings.focusDistance;
+  }
+  // Chrome on Android's manual white balance is a lock on the colours of the moment: a temperature asked
+  // with it is reported back and changes nothing in the picture. Let go with the temperature (one of the
+  // camera's presets: it takes about half a second to show), the picture changes, and then it is locked.
+  const modes = ((track.getCapabilities?.() ?? {}) as Caps).whiteBalanceMode;
+  if (android && constraint.whiteBalanceMode === "manual" && typeof constraint.colorTemperature === "number" && Array.isArray(modes) && modes.includes("continuous")) {
+    await track.applyConstraints({ advanced: [{ ...constraint, whiteBalanceMode: "continuous" } as MediaTrackConstraintSet] });
+    await new Promise((done) => setTimeout(done, settle));
   }
   await track.applyConstraints({ advanced: [constraint as MediaTrackConstraintSet] });
 }

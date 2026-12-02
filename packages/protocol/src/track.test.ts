@@ -105,6 +105,16 @@ describe("applyTrackControl", () => {
     await applyTrackControl(track, zoom, 2);
     expect(sent).toEqual({ zoom: 2 });
   });
+  it("on Android lets the white balance go with the temperature before locking it (locked, the picture ignores it)", async () => {
+    const sent: unknown[] = [];
+    const track = { getCapabilities: () => CAPS, getSettings: () => ({ whiteBalanceMode: "manual", colorTemperature: 5000 }), applyConstraints: async (c: { advanced: unknown[] }) => void sent.push(c.advanced[0]) } as unknown as MediaStreamTrack;
+    const wb = { kind: "range" as const, key: "colorTemperature", label: "", min: 2850, max: 7000, step: 50, value: 5000, manualMode: "whiteBalanceMode" };
+    await applyTrackControl(track, wb, 2850, true, 1);
+    expect(sent).toEqual([{ whiteBalanceMode: "continuous", colorTemperature: 2850 }, { whiteBalanceMode: "manual", colorTemperature: 2850 }]);
+    sent.length = 0;
+    await applyTrackControl(track, wb, 2850, false, 1);
+    expect(sent).toEqual([{ colorTemperature: 2850, whiteBalanceMode: "manual" }]);
+  });
   it("leaves an automatic focus alone, and a change of the focus mode itself", async () => {
     expect(await asked({ focusMode: "continuous", focusDistance: 0.26 }, zoom, 2)).toEqual({ zoom: 2 });
     expect(await asked({ focusMode: "manual", focusDistance: 0.26 }, focusMode, "continuous")).toEqual({ focusMode: "continuous" });
