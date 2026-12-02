@@ -3,16 +3,22 @@ import { useEffect, useRef, useState } from "react";
 
 type Range = Extract<CameraControl, { kind: "range" }>;
 
-function formatValue(c: Range, v: number) {
-  if (c.key === "exposureTime") return shutter(v);
-  return c.step >= 1 ? String(Math.round(v)) : v.toFixed(2);
+/** Decimals that tell one step from the next (a step of 0.01 takes two). */
+function decimalsOf(step: number): number {
+  const s = Number(step.toPrecision(2));
+  let decimals = 0;
+  while (decimals < 4 && Math.abs(s * 10 ** decimals - Math.round(s * 10 ** decimals)) > 1e-6) decimals++;
+  return decimals;
 }
 
-/** A browser's exposure time (in tenths of a millisecond) as photographers say it: "1/50 s". */
-function shutter(v: number): string {
-  const seconds = v / 10000;
-  if (!(seconds > 0)) return "—";
-  return seconds >= 1 ? `${Number(seconds.toFixed(1)).toLocaleString("es-AR")} s` : `1/${Math.round(1 / seconds)} s`;
+const number = (v: number, decimals: number) => v.toLocaleString("es-AR", { maximumFractionDigits: decimals, useGrouping: false });
+
+/** A browser's exposure time comes in tenths of a millisecond: shown in milliseconds, as fine as its steps. */
+const EXPOSURE_UNIT = 10;
+
+export function formatValue(c: Pick<Range, "key" | "step">, v: number): string {
+  if (c.key === "exposureTime") return number(v / EXPOSURE_UNIT, decimalsOf(c.step / EXPOSURE_UNIT));
+  return number(v, decimalsOf(c.step));
 }
 
 /**
@@ -21,23 +27,42 @@ function shutter(v: number): string {
  */
 const NO_FLICKER = [100, 200, 300, 400, 500, 1000];
 
-/** What is typed as a value: a number (comma or point); an exposure time also as "1/50" (or just "50"). */
-function parseValue(c: Range, text: string): number | null {
-  const t = text.trim().replace(/\s*s$/i, "").replace(",", ".");
+/** What is typed as a value: a number (comma or point); an exposure time in milliseconds, or as a fraction of a second ("1/50"). */
+export function parseValue(c: Pick<Range, "key">, text: string): number | null {
+  const t = text.trim().replace(/\s*(ms|s|k)$/i, "").replace(",", ".");
   if (c.key === "exposureTime") {
-    const m = /^(?:(\d+(?:\.\d+)?)\s*\/\s*)?(\d+(?:\.\d+)?)$/.exec(t);
-    if (!m) return null;
-    const seconds = m[1] ? Number(m[1]) / Number(m[2]) : 1 / Number(m[2]);
-    return Number.isFinite(seconds) ? seconds * 10000 : null;
+    const fraction = /^(\d+(?:\.\d+)?)\s*\/\s*(\d+(?:\.\d+)?)$/.exec(t);
+    if (fraction) {
+      const seconds = Number(fraction[1]) / Number(fraction[2]);
+      return Number.isFinite(seconds) ? seconds * 1000 * EXPOSURE_UNIT : null;
+    }
   }
   const n = Number(t);
-  return t !== "" && Number.isFinite(n) ? n : null;
+  if (t === "" || !Number.isFinite(n)) return null;
+  return c.key === "exposureTime" ? n * EXPOSURE_UNIT : n;
 }
 
-/** A value within the control's range, on its steps. */
-function fit(c: Range, v: number): number {
-  const stepped = c.min + Math.round((v - c.min) / c.step) * c.step;
+type Fit = Pick<Range, "key" | "min" | "max" | "step" | "values">;
+
+/**
+ * A value the device takes: one of its few values when it lists them, else
+ * within its range and on its steps. An exposure time's steps count from zero
+ * (its shortest time is no round number, and 10 ms has to be 10 ms).
+ */
+export function fit(c: Fit, v: number): number {
+  if (c.values?.length) return c.values.reduce((best, x) => (Math.abs(x - v) < Math.abs(best - v) ? x : best));
+  const from = c.key === "exposureTime" ? 0 : c.min;
+  const stepped = from + Math.round((v - from) / c.step) * c.step;
   return Number(Math.min(c.max, Math.max(c.min, stepped)).toFixed(6));
+}
+
+/** The next value up (dir 1) or down (dir -1): the finest change the device takes. */
+export function nudge(c: Fit, v: number, dir: 1 | -1): number {
+  if (c.values?.length) {
+    const at = c.values.indexOf(fit(c, v));
+    return c.values[Math.min(c.values.length - 1, Math.max(0, at + dir))]!;
+  }
+  return fit(c, fit(c, v) + dir * c.step);
 }
 
 /**
@@ -48,7 +73,9 @@ function fit(c: Range, v: number): number {
  * many times its start, like an exposure time, where two steps is nothing) to
  * half the range a second.
  */
-export function jogSpeed(c: { min: number; max: number; step: number }, value: number, reach: number): number {
+export function jogSpeed(c: { min: number; max: number; step: number; values?: number[] }, value: number, reach: number): number {
+  // A few values: from two a second to all of them in a second.
+  if (c.values?.length) return ((c.max - c.min) / c.values.length) * 2 * (c.values.length / 2) ** reach;
   const wide = c.min > 0 && c.max / c.min > 50;
   const slow = Math.max(c.step * 2, wide ? Math.abs(value) * 0.01 : 0);
   const fast = (c.max - c.min) / 2;
@@ -141,7 +168,14 @@ function RangeControl({ control, onChange, applyOnRelease }: { control: Range; o
     setValue(fitted);
     onChange(fitted);
   };
-  const shown = control.key === "exposureTime" ? formatValue(control, value).replace(/ s$/, "") : formatValue(control, value);
+  const shown = formatValue(control, value);
+  const few = control.values?.length ? control.values : null;
+  const unit = control.key === "exposureTime" ? "ms" : null;
+  const apply = (v: number) => {
+    latest.current = v;
+    setValue(v);
+    onChange(v);
+  };
   return (
     <div className="control ranged">
       <span className="control-head">
@@ -153,30 +187,35 @@ function RangeControl({ control, onChange, applyOnRelease }: { control: Range; o
           aria-label={control.label}
           value={typed ?? (control.auto ? "" : shown)}
           placeholder={control.auto ? "auto" : undefined}
-          title={control.key === "exposureTime" ? "Escribí el tiempo: 1/50, o solo 50 (segundos: 1/50)" : control.auto ? "La cámara lo elige sola; escribí un valor para fijarlo a mano" : "Escribí el valor y Enter"}
+          title={`${control.key === "exposureTime" ? "Escribí el tiempo en milisegundos (10), o como fracción de segundo (1/100)" : control.auto ? "La cámara lo elige sola; escribí un valor para fijarlo a mano" : "Escribí el valor y Enter"}. Flechas ↑ ↓: el cambio más chico que acepta la cámara.`}
           onFocus={(e) => e.target.select()}
           onChange={(e) => setTyped(e.target.value)}
           onBlur={enter}
           onKeyDown={(e) => {
             e.stopPropagation();
             if (e.key === "Enter") (e.target as HTMLInputElement).blur();
-            else if (e.key === "Escape") {
+            else if (e.key === "ArrowUp" || e.key === "ArrowDown") {
+              e.preventDefault();
+              setTyped(null);
+              apply(nudge(control, latest.current, e.key === "ArrowUp" ? 1 : -1));
+            } else if (e.key === "Escape") {
               setTyped(null);
               (e.target as HTMLInputElement).blur();
             }
           }}
         />
-        {control.key === "exposureTime" && <small className="control-unit">s</small>}
+        {unit && <small className="control-unit">{unit}</small>}
       </span>
       <span className="control-row">
         <input
           type="range"
           aria-label={control.label}
-          min={control.min}
-          max={control.max}
-          step={control.step}
-          value={value}
-          onChange={(e) => set(Number(e.target.value))}
+          // A few values: the slider goes over them, one notch each. Else over the device's own steps.
+          min={few ? 0 : control.key === "exposureTime" ? Math.ceil(control.min / control.step) * control.step : control.min}
+          max={few ? few.length - 1 : control.max}
+          step={few ? 1 : control.step}
+          value={few ? few.indexOf(fit(control, value)) : value}
+          onChange={(e) => set(few ? few[Number(e.target.value)]! : fit(control, Number(e.target.value)))}
           onPointerUp={applyOnRelease ? commit : undefined}
           onKeyUp={applyOnRelease ? commit : undefined}
         />
@@ -190,13 +229,9 @@ function RangeControl({ control, onChange, applyOnRelease }: { control: Range; o
               key={v}
               type="button"
               className={`btn small${!control.auto && Math.abs(control.value - v) < 1 ? " active" : ""}`}
-              onClick={() => {
-                latest.current = v;
-                setValue(v);
-                onChange(v);
-              }}
+              onClick={() => apply(v)}
             >
-              {shutter(v)}
+              {formatValue(control, v)} ms
             </button>
           ))}
         </span>

@@ -37,6 +37,16 @@ const MODE_VALUES: Record<string, string> = {
 type Caps = Record<string, unknown>;
 
 /**
+ * The color temperatures Chrome on Android really sets: it says "2850 to 7000
+ * in steps of 50", but turns any of them into the nearest of the camera's
+ * white balance presets (incandescent, warm fluorescent, fluorescent, twilight,
+ * daylight, cloudy, shade). Measured on a moto g power: 3000 to 3600 all give 2950.
+ */
+const ANDROID_TEMPERATURES = [2850, 2950, 4250, 4600, 5000, 6000, 7000];
+
+const onAndroid = () => typeof navigator !== "undefined" && /Android/i.test(navigator.userAgent ?? "");
+
+/**
  * A mode as the track reports it, among the ones it offers. Chrome on Android
  * reports "none" for a manual mode with a value set (e.g. a fixed exposure
  * time), which is not one of the modes it lists: that is "manual".
@@ -56,7 +66,7 @@ export function modeStuck(track: MediaStreamTrack, control: CameraControl, value
   return (track.getSettings() as Caps)[control.key] !== "continuous";
 }
 
-export function readTrackControls(track: MediaStreamTrack): CameraControl[] {
+export function readTrackControls(track: MediaStreamTrack, android = onAndroid()): CameraControl[] {
   const caps = (track.getCapabilities?.() ?? {}) as Caps;
   const settings = track.getSettings() as Caps;
   const controls: CameraControl[] = [];
@@ -79,7 +89,8 @@ export function readTrackControls(track: MediaStreamTrack): CameraControl[] {
     const value = typeof settings[key] === "number" ? (settings[key] as number) : range.min;
     const modes = meta.manualMode ? caps[meta.manualMode] : null;
     const auto = Array.isArray(modes) && ["continuous", "single-shot"].includes(modeOf(settings[meta.manualMode!], modes));
-    controls.push({ kind: "range", key, label: meta.label, min: range.min, max: range.max, step, value, manualMode: meta.manualMode, auto });
+    const values = android && key === "colorTemperature" ? ANDROID_TEMPERATURES.filter((t) => t >= range.min! && t <= range.max!) : [];
+    controls.push({ kind: "range", key, label: meta.label, min: range.min, max: range.max, step, value, manualMode: meta.manualMode, auto, ...(values.length > 1 ? { values } : {}) });
   }
   if (caps.torch === true) controls.push({ kind: "toggle", key: "torch", label: "Linterna", value: settings.torch === true });
   return controls;

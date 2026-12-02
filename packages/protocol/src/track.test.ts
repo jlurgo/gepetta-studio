@@ -25,6 +25,18 @@ describe("readTrackControls", () => {
   });
 });
 
+describe("the values a device takes", () => {
+  const settings = { whiteBalanceMode: "manual", colorTemperature: 5000 };
+  it("lists the white balance presets of a phone, within its range", () => {
+    const wb = readTrackControls(fakeTrack({ ...CAPS, colorTemperature: { min: 2850, max: 6000, step: 50 } }, settings), true).find((c) => c.key === "colorTemperature");
+    expect(wb).toMatchObject({ values: [2850, 2950, 4250, 4600, 5000, 6000] });
+  });
+  it("leaves a webcam's white balance on its steps", () => {
+    const wb = readTrackControls(fakeTrack(CAPS, settings), false).find((c) => c.key === "colorTemperature");
+    expect(wb).not.toHaveProperty("values");
+  });
+});
+
 describe("modeStuck", () => {
   const control = { kind: "choice" as const, key: "whiteBalanceMode", label: "", options: [], value: "manual" };
   it("tells when a mode asked to be automatic stayed manual", () => {

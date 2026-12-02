@@ -12,6 +12,8 @@ export type CameraControl =
       manualMode?: string;
       /** The camera is choosing this by itself (its mode is automatic): `value` is not what it is using now. */
       auto?: boolean;
+      /** The only values the device takes, in order, when they are few (e.g. a phone's white balance presets): `step` does not tell them. */
+      values?: number[];
     }
   | { kind: "choice"; key: string; label: string; options: ControlOption[]; value: string }
   | { kind: "toggle"; key: string; label: string; value: boolean }
