@@ -524,7 +524,11 @@ export const useCamera = create<CameraState>((set, get) => {
     const saved = editor.cameras[key];
     if (saved) {
       if (saved.shot) patch(rigId, { shot: { ...PLAIN_SHOT, ...saved.shot } });
+      // It takes a few seconds on a phone (one setting at a time): say so, the panel shows it half done meanwhile.
+      const differs = setupOrder(source.controls(), saved.controls).some((k) => setupStep(source.controls(), saved.controls, k));
+      if (differs) useBusy.getState().notify(`Poniendo «${saved.camera}» como la recuerda esta película…`);
       await applyValues(rigId, saved.controls);
+      if (differs && rig(rigId)?.source === source) useBusy.getState().notify(`«${saved.camera}» quedó como la recuerda esta película.`);
       return;
     }
     const manual = manualDefaults(source.controls());
@@ -532,6 +536,7 @@ export const useCamera = create<CameraState>((set, get) => {
     // A moment for the camera to find its exposure and focus: manual keeps what it has then.
     await sleep(1500);
     if (rig(rigId)?.source !== source || useEditor.getState().filmId !== editor.filmId) return;
+    useBusy.getState().notify("Cámara nueva en esta película: la pongo toda en manual…");
     await applyValues(rigId, manualDefaults(source.controls()));
     userChanged(rigId);
   }
