@@ -98,9 +98,10 @@ export async function applyTrackControl(track: MediaStreamTrack, control: Camera
       if (meta.manualMode !== control.key) continue;
       const range = caps[key] as { min?: number; max?: number } | undefined;
       if (!range || typeof range.min !== "number" || typeof range.max !== "number") continue;
-      // An automatic white balance may not say its temperature: daylight is a start.
-      const held = typeof now[key] === "number" ? (now[key] as number) : key === "colorTemperature" ? 5000 : null;
-      if (held !== null) constraint[key] = Math.min(range.max, Math.max(range.min, held));
+      // An automatic white balance does not say its temperature (a moto g reports 0): daylight is a start.
+      const said = now[key];
+      const held = typeof said === "number" && said >= range.min && said <= range.max ? said : key === "colorTemperature" ? Math.min(range.max, Math.max(range.min, 5000)) : null;
+      if (held !== null) constraint[key] = held;
     }
   }
   // Chrome on Android turns a manual focus distance into its inverse (0.26 ↔ 3.85) each time anything

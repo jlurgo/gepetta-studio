@@ -57,7 +57,7 @@ describe("applyTrackControl", () => {
     };
     expect(await sentWith({ whiteBalanceMode: "continuous", colorTemperature: 4250 }, "manual")).toEqual({ whiteBalanceMode: "manual", colorTemperature: 4250 });
     expect(await sentWith({ whiteBalanceMode: "continuous" }, "manual")).toEqual({ whiteBalanceMode: "manual", colorTemperature: 5000 });
-    expect(await sentWith({ whiteBalanceMode: "continuous", colorTemperature: 9000 }, "manual")).toEqual({ whiteBalanceMode: "manual", colorTemperature: 7000 });
+    expect(await sentWith({ whiteBalanceMode: "continuous", colorTemperature: 0 }, "manual")).toEqual({ whiteBalanceMode: "manual", colorTemperature: 5000 });
     expect(await sentWith({ whiteBalanceMode: "manual", colorTemperature: 4250 }, "continuous")).toEqual({ whiteBalanceMode: "continuous" });
   });
   it("leaves an automatic focus alone, and a change of the focus mode itself", async () => {
