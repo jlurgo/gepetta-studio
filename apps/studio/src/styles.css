@@ -3465,3 +3465,13 @@ input[type="range"] {
   width: 6.5em;
   font-variant-numeric: tabular-nums;
 }
+
+/* Export dialog: the cover as it will look. */
+.cover-preview {
+  display: block;
+  max-width: 100%;
+  height: 180px;
+  margin: 0 auto 12px;
+  border-radius: 6px;
+  background: #000;
+}

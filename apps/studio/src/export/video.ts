@@ -25,6 +25,42 @@ export interface VideoExportOptions {
   quality: VideoQuality;
   /** Only these tracks (e.g. one track on its own); all exported tracks when missing. */
   tracks?: TrackId[];
+  /** The picture players and file browsers show for the file; none when missing. */
+  cover?: Cover;
+}
+
+/** A cell of the film as it is exported, or a picture from outside it. */
+export type Cover = { kind: "frame"; cell: number } | { kind: "image"; image: Blob };
+
+/**
+ * The cover drawn at the given size: the film's cell, or the outside picture
+ * whole (bars on the sides when its shape is another).
+ */
+export async function drawCover(
+  filmId: string,
+  film: FilmState,
+  cover: Cover,
+  size: { width: number; height: number; tracks?: TrackId[]; res?: "original" | "proxy" },
+): Promise<HTMLCanvasElement> {
+  const { width, height } = size;
+  if (cover.kind === "frame") {
+    const cell = Math.min(Math.max(0, cover.cell), Math.max(0, film.length - 1));
+    for await (const { canvas } of renderCells(filmId, film, { width, height, cells: [cell], tracks: size.tracks, res: size.res })) return canvas;
+  }
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext("2d")!;
+  ctx.fillStyle = "#000";
+  ctx.fillRect(0, 0, width, height);
+  if (cover.kind === "image") {
+    const bitmap = await createImageBitmap(cover.image);
+    const fit = Math.min(width / bitmap.width, height / bitmap.height);
+    ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(bitmap, (width - bitmap.width * fit) / 2, (height - bitmap.height * fit) / 2, bitmap.width * fit, bitmap.height * fit);
+    bitmap.close();
+  }
+  return canvas;
 }
 
 const QUALITY = { medium: QUALITY_MEDIUM, high: QUALITY_HIGH, max: QUALITY_VERY_HIGH };
@@ -69,6 +105,11 @@ export async function exportVideo(
       audio = new AudioBufferSource({ codec, bitrate: 192e3 });
       output.addAudioTrack(audio);
     } else console.warn("[gepetta] export: no audio encoder");
+  }
+  if (opts.cover) {
+    const drawn = await drawCover(filmId, film, opts.cover, { width, height, tracks: opts.tracks });
+    const jpeg = await new Promise<Blob | null>((done) => drawn.toBlob(done, "image/jpeg", 0.9));
+    if (jpeg) output.setMetadataTags({ images: [{ data: new Uint8Array(await jpeg.arrayBuffer()), mimeType: "image/jpeg", kind: "coverFront", name: "cover.jpg" }] });
   }
   await output.start();
 

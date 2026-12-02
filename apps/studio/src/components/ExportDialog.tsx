@@ -1,6 +1,6 @@
 import { type FilmState, exportedCells, newId } from "@gepetta/core";
-import { useEffect, useMemo, useState } from "react";
-import { type VideoExportOptions, type VideoFormat, type VideoQuality, canExport, exportVideo } from "../export/video";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { type Cover, type VideoExportOptions, type VideoFormat, type VideoQuality, canExport, drawCover, exportVideo } from "../export/video";
 import { saveBlob } from "../storage";
 import { runTask, useBusy } from "../state/busy";
 import { useEditor } from "../state/editor";
@@ -18,6 +18,26 @@ const HEIGHTS = [
 /** Name of a saved file from its path (desktop) or name (browser). */
 function baseName(saved: string): string {
   return saved.split(/[\\/]/).pop() ?? saved;
+}
+
+/** The cover as it will look, small. */
+function CoverPreview({ filmId, film, cover, tracks }: { filmId: string; film: FilmState; cover: Cover; tracks?: string[] }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  const [failed, setFailed] = useState(false);
+  const { width, height } = film.settings;
+  const size = useMemo(() => ({ width: Math.round((width / height) * 180), height: 180 }), [width, height]);
+  const only = tracks?.join(",");
+  useEffect(() => {
+    let stale = false;
+    setFailed(false);
+    drawCover(filmId, film, cover, { ...size, tracks: only ? only.split(",") : undefined, res: "proxy" }).then(
+      (drawn) => !stale && ref.current?.getContext("2d")?.drawImage(drawn, 0, 0),
+      () => !stale && setFailed(true),
+    );
+    return () => void (stale = true);
+  }, [filmId, film, cover, size, only]);
+  if (failed) return <p className="panel-error">No se pudo abrir esa imagen.</p>;
+  return <canvas ref={ref} className="cover-preview" width={size.width} height={size.height} />;
 }
 
 /**
@@ -38,6 +58,16 @@ export function ExportDialog({ onClose, past }: { onClose(): void; past?: { film
   const [supported, setSupported] = useState<boolean | null>(null);
   /** "result": every visible exported track combined; "each": one file per track; else a track id. */
   const [what, setWhat] = useState<string>(past?.release.export.tracks?.[0] ?? "result");
+
+  // The cover: none, a cell of the film (the one the cursor is on, to start), or a picture from outside.
+  const [coverKind, setCoverKind] = useState<"none" | "frame" | "image">("none");
+  const [coverCell, setCoverCell] = useState(() => Math.min(useEditor.getState().cursor.cell, Math.max(0, film.length - 1)));
+  const [coverImage, setCoverImage] = useState<File | null>(null);
+  const coverFile = useRef<HTMLInputElement>(null);
+  const cover: Cover | undefined = useMemo(
+    () => (coverKind === "frame" && film.length > 0 ? { kind: "frame", cell: coverCell } : coverKind === "image" && coverImage ? { kind: "image", image: coverImage } : undefined),
+    [coverKind, coverCell, coverImage, film.length],
+  );
 
   // Publishing (current film only).
   const next = nextVersions(releases);
@@ -62,7 +92,7 @@ export function ExportDialog({ onClose, past }: { onClose(): void; past?: { film
 
   /** Exports and saves one file; returns what was saved, or null if cancelled. */
   async function exportOne(name: string, label: string, tracks?: string[]) {
-    const blob = await runTask(label, exportedCells(film).length, (progress) => exportVideo(filmId, film, { ...opts, tracks }, progress));
+    const blob = await runTask(label, exportedCells(film).length, (progress) => exportVideo(filmId, film, { ...opts, tracks, cover }, progress));
     if (!blob) return null;
     const saved = await saveBlob(blob, `${name}.${format}`);
     if (saved) useBusy.getState().notify(`Video guardado: ${saved}`);
@@ -154,6 +184,33 @@ export function ExportDialog({ onClose, past }: { onClose(): void; past?: { film
         {opts.width}×{opts.height} · {film.settings.fps} cuadros/s · {(exportedCells(film).length / film.settings.fps).toFixed(1)} s · {exportedCells(film).length} cuadros{film.settings.pingpong ? " (ida y vuelta)" : ""}
       </p>
 
+      <label className="control">
+        <span>Portada (la imagen que muestra el archivo antes de reproducirlo)</span>
+        <select value={coverKind} onChange={(e) => setCoverKind(e.target.value as typeof coverKind)}>
+          <option value="none">Sin portada (la elige el reproductor)</option>
+          <option value="frame">Un cuadro de la película</option>
+          <option value="image">Una imagen de la compu</option>
+        </select>
+      </label>
+      {coverKind === "frame" && film.length > 0 && (
+        <label className="control">
+          <span>
+            Cuadro {coverCell + 1} de {film.length}
+          </span>
+          <input type="range" min={0} max={film.length - 1} step={1} value={coverCell} onChange={(e) => setCoverCell(Number(e.target.value))} />
+        </label>
+      )}
+      {coverKind === "image" && (
+        <div className="row">
+          <button className="btn" onClick={() => coverFile.current?.click()}>
+            {coverImage ? "Elegir otra imagen…" : "Elegir imagen…"}
+          </button>
+          {coverImage && <span className="hint">{coverImage.name}</span>}
+          <input ref={coverFile} type="file" accept="image/*" hidden onChange={(e) => (setCoverImage(e.target.files?.[0] ?? null), (e.target.value = ""))} />
+        </div>
+      )}
+      {cover && <CoverPreview filmId={filmId} film={film} cover={cover} tracks={film.tracks.some((t) => t.id === what) ? [what] : undefined} />}
+
       {canPublish && (
         <fieldset className="publish">
           <label className="control toggle">
@@ -202,7 +259,7 @@ export function ExportDialog({ onClose, past }: { onClose(): void; past?: { film
         </button>
         <button
           className="btn primary"
-          disabled={!supported || film.length === 0 || (publish && canPublish && (!version || releases.some((r) => r.version === version)))}
+          disabled={!supported || film.length === 0 || (coverKind === "image" && !coverImage) || (publish && canPublish && (!version || releases.some((r) => r.version === version)))}
           onClick={run}
         >
           {publish && canPublish ? `Exportar y publicar ${version}` : "Exportar"}
