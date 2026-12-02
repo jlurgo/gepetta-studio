@@ -11,6 +11,7 @@ export function openPhone(sessionId: string): CameraSource {
   const listeners = new Listeners();
   let controls: CameraControl[] = phoneControls(sessionId);
   let rotation: number | null = null;
+  let camera: string | null = null;
   const pending = new Map<string, { resolve(b: Blob): void; reject(e: Error): void }>();
 
   // The preview as video (when this app can decode it): much smoother than JPEG after JPEG.
@@ -88,6 +89,7 @@ export function openPhone(sessionId: string): CameraSource {
         break;
       case "controls":
         controls = header.controls;
+        camera = header.camera ?? null;
         listeners.emit();
         break;
       case "photo": {
@@ -117,6 +119,7 @@ export function openPhone(sessionId: string): CameraSource {
     live: () => (videoFrame ? { image: videoFrame, width: videoFrame.displayWidth, height: videoFrame.displayHeight } : frames.get()),
     autoRotation: () => rotation,
     controls: () => controls,
+    identity: () => camera,
     async setControl(control: CameraControl, value: ControlValue) {
       await sendToPhone(sessionId, { t: "setControl", key: control.key, value });
     },

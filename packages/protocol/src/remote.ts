@@ -13,7 +13,8 @@ export type RemoteMode = "live" | "photo";
 
 export type PhoneMessage =
   | { t: "hello"; protocol: number; device: string; mode: RemoteMode }
-  | { t: "controls"; controls: CameraControl[] }
+  /** `camera`: what tells this camera from any other, for ever (this phone, and which of its cameras). */
+  | { t: "controls"; controls: CameraControl[]; camera?: string }
   /**
    * Payload: JPEG preview frame. `rotation`: clockwise degrees (0/90/180/270)
    * the picture must turn to be upright, from the phone's motion sensor; absent when unknown.

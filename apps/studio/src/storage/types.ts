@@ -1,4 +1,5 @@
-import type { AssetId, History } from "@gepetta/core";
+import type { AssetId, History, Look, Transform2D } from "@gepetta/core";
+import type { ControlValues } from "@gepetta/protocol";
 import type { LibraryItem } from "../state/library";
 import type { Release } from "../state/releases";
 
@@ -23,6 +24,16 @@ export interface FilmFile {
   releases?: Release[];
   /** The film's resource library (videos, pictures, sounds…), outside the history. */
   library?: LibraryItem[];
+  /** Each camera's configuration in this film, by camera (see cameraKey), outside the history: put back when the camera is connected. */
+  cameras?: Record<string, CameraSetup>;
+}
+
+/** A camera's configuration: its settings (by control key) and how its pictures go into the film. */
+export interface CameraSetup {
+  /** The camera's name, to show. */
+  camera: string;
+  controls: ControlValues;
+  shot?: { transform: Transform2D; opacity: number; look: Look };
 }
 
 export interface StorageBackend {

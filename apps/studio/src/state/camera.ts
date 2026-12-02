@@ -1,5 +1,5 @@
 import { IDENTITY_TRANSFORM, type Look, type Track, type Transform2D, composeTransforms, newId, wrapCell } from "@gepetta/core";
-import type { CameraControl, ControlValue } from "@gepetta/protocol";
+import { type CameraControl, type ControlValue, type ControlValues, manualDefaults, setupOrder, setupStep, snapshotControls } from "@gepetta/protocol";
 import { create } from "zustand";
 import { dslrAvailable, listDslrs, openDslr } from "../capture/dslr";
 import { openPhone } from "../capture/phone";
@@ -7,6 +7,7 @@ import { useRemote } from "../capture/remote";
 import { type CameraSource, type LiveFrame, type SourceOption, quarterTurns, rotateFrame } from "../capture/types";
 import { RESOLUTIONS, describeMediaError, listWebcams, openWebcam } from "../capture/webcam";
 import type { DslrErrorCode } from "../native";
+import type { CameraSetup } from "../storage";
 import { useBusy } from "./busy";
 import { type GridCursor, useEditor } from "./editor";
 import { useFocusProbes } from "./focusProbes";
@@ -139,6 +140,12 @@ interface CameraState {
   activate(rigId: string): void;
   selectResolution(id: string): Promise<void>;
   setControl(control: CameraControl, value: ControlValue): Promise<void>;
+  /** A camera's configuration as it is now (null while it is not open). */
+  currentSetup(rigId: string): CameraSetup | null;
+  /** Sets a camera as a configuration says (what it has of it), and the film remembers it so. */
+  applySetup(rigId: string, setup: Pick<CameraSetup, "controls" | "shot">): Promise<void>;
+  /** Puts every open camera as the film remembers it (a film just opened). */
+  restoreAll(): void;
   setRecording(rigId: string, recording: Rig["recording"]): void;
   refreshDevices(): Promise<void>;
 }
@@ -245,6 +252,25 @@ function errorMessage(e: unknown): string {
 /** Bumped by every (re)open of a camera, so a slow, superseded open does not win. */
 const generations = new Map<string, number>();
 const unsubscribes = new Map<string, () => void>();
+/** Cameras being set from a configuration: what changes then is not the user's doing. */
+const applying = new Set<string>();
+/** When the user last changed each camera, and the pending note of it in the film. */
+const touched = new Map<string, number>();
+const noting = new Map<string, ReturnType<typeof setTimeout>>();
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/** Resolves when the camera says something changed, or after `ms`. */
+function heard(source: CameraSource, ms: number): Promise<void> {
+  return new Promise((resolve) => {
+    const done = () => {
+      clearTimeout(timer);
+      off();
+      resolve();
+    };
+    const timer = setTimeout(done, ms);
+    const off = source.onChange(done);
+  });
+}
 let reconnectTimer: ReturnType<typeof setInterval> | undefined;
 
 function newRig(deviceId: string | null, target: GridCursor): Rig {
@@ -307,7 +333,11 @@ export const useCamera = create<CameraState>((set, get) => {
     if (source) {
       unsubscribes.set(
         rigId,
-        source.onChange(() => patch(rigId, { controls: source.controls(), autoRotation: source.autoRotation?.() ?? null })),
+        source.onChange(() => {
+          patch(rigId, { controls: source.controls(), autoRotation: source.autoRotation?.() ?? null });
+          // What a change of the user's ends up as may come a moment later (a phone answers; an automatic mode reopens its camera).
+          if (Date.now() - (touched.get(rigId) ?? 0) < 6000) note(rigId);
+        }),
       );
     }
   }
@@ -357,6 +387,7 @@ export const useCamera = create<CameraState>((set, get) => {
       attach(rigId, source);
       const shot = loadShots()[shotKey(source)];
       if (shot) patch(rigId, { shot: { ...PLAIN_SHOT, ...shot } });
+      void restore(rigId);
       if (source.kind === "dslr") {
         const label = get().dslrs.find((d) => d.id === source.id)?.label;
         if (label) localStorage.setItem(MODEL_KEY, label);
@@ -417,6 +448,92 @@ export const useCamera = create<CameraState>((set, get) => {
         searching = false;
       }
     }, RECONNECT_MS);
+  }
+
+  /**
+   * What a film knows a camera by: a phone by itself (it says who it is, and
+   * which of its cameras), the others by their name (a webcam's id changes
+   * from one computer to another, a DSLR's port each time it is plugged).
+   */
+  function cameraKey(source: CameraSource): string | null {
+    const label = get().labelOf(source.id);
+    if (source.kind === "phone") return `phone:${source.identity?.() ?? label ?? source.id}`;
+    // Not named yet (the cameras found are still being listed): no telling which it is.
+    return label ? `${source.kind}:${label}` : null;
+  }
+
+  function setupNow(r: Rig): CameraSetup | null {
+    if (!r.source) return null;
+    return { camera: get().labelOf(r.source.id) ?? "Cámara", controls: snapshotControls(r.source.controls()), shot: r.shot };
+  }
+
+  /** Writes down in the film how the camera is, once it settles: the user just changed it. */
+  function note(rigId: string) {
+    clearTimeout(noting.get(rigId));
+    noting.set(
+      rigId,
+      setTimeout(() => {
+        noting.delete(rigId);
+        const r = rig(rigId);
+        const setup = r && !applying.has(rigId) && r.source?.controls().length ? setupNow(r) : null;
+        const key = r?.source && cameraKey(r.source);
+        if (key && setup) useEditor.getState().setCameraSetup(key, setup);
+      }, 1200),
+    );
+  }
+
+  function userChanged(rigId: string) {
+    touched.set(rigId, Date.now());
+    note(rigId);
+  }
+
+  /** Asks the camera for each setting that differs, in the order that works (see setupOrder). */
+  async function applyValues(rigId: string, values: ControlValues) {
+    const source = rig(rigId)?.source;
+    if (!source) return;
+    applying.add(rigId);
+    try {
+      for (const key of setupOrder(source.controls(), values)) {
+        if (rig(rigId)?.source !== source) return;
+        const step = setupStep(source.controls(), values, key);
+        if (!step) continue;
+        // A phone is asked and answers later (what reopens its camera, much later); the others are done when they return.
+        const answer = source.kind === "phone" ? heard(source, key.startsWith("gepetta.") ? 8000 : 3000) : null;
+        await source.setControl(step.control, step.value).catch((e) => console.warn("[gepetta] camera setup", key, e));
+        if (answer) await answer.then(() => sleep(250));
+      }
+    } finally {
+      applying.delete(rigId);
+    }
+  }
+
+  /**
+   * A camera just opened is put as the film remembers it; one the film does
+   * not know starts all manual (nothing changes by itself from one picture to
+   * the next), which the film remembers from then on.
+   */
+  async function restore(rigId: string) {
+    const source = rig(rigId)?.source;
+    if (!source) return;
+    const ready = () => source.controls().length > 0 && (source.kind !== "phone" || !!source.identity?.());
+    for (let i = 0; i < 50 && !ready() && rig(rigId)?.source === source; i++) await sleep(100);
+    if (!cameraKey(source)) await get().refreshDevices();
+    const editor = useEditor.getState();
+    const key = cameraKey(source);
+    if (rig(rigId)?.source !== source || !editor.filmId || !key) return;
+    const saved = editor.cameras[key];
+    if (saved) {
+      if (saved.shot) patch(rigId, { shot: { ...PLAIN_SHOT, ...saved.shot } });
+      await applyValues(rigId, saved.controls);
+      return;
+    }
+    const manual = manualDefaults(source.controls());
+    if (Object.keys(manual).length === 0) return;
+    // A moment for the camera to find its exposure and focus: manual keeps what it has then.
+    await sleep(1500);
+    if (rig(rigId)?.source !== source || useEditor.getState().filmId !== editor.filmId) return;
+    await applyValues(rigId, manualDefaults(source.controls()));
+    userChanged(rigId);
   }
 
   /** What a camera's settings are remembered by: a webcam's id is stable; DSLR ports and phone sessions change, their names do not. */
@@ -536,6 +653,7 @@ export const useCamera = create<CameraState>((set, get) => {
       const shot = { ...r.shot, ...changes };
       patch(rigId, { shot });
       if (r.source) saveShot(shotKey(r.source), shot);
+      userChanged(rigId);
     },
 
     setPointerTool(tool) {
@@ -656,9 +774,32 @@ export const useCamera = create<CameraState>((set, get) => {
       if (control.kind === "magnify" && value !== "1" && control.value === "1") patch(active, { overview: snapshot() });
       try {
         await rig(active)?.source?.setControl(control, value);
+        // Commands (focus nearer, magnify) are not settings.
+        if (control.kind === "range" || control.kind === "choice" || control.kind === "toggle") userChanged(active);
       } catch (e) {
         patch(active, { error: { message: errorMessage(e) } });
       }
+    },
+
+    currentSetup(rigId) {
+      const r = rig(rigId);
+      return r ? setupNow(r) : null;
+    },
+
+    async applySetup(rigId, setup) {
+      const r = rig(rigId);
+      if (!r?.source) return;
+      if (setup.shot) {
+        const shot = { ...PLAIN_SHOT, ...setup.shot };
+        patch(rigId, { shot });
+        saveShot(shotKey(r.source), shot);
+      }
+      await applyValues(rigId, setup.controls);
+      userChanged(rigId);
+    },
+
+    restoreAll() {
+      for (const r of get().rigs) if (r.source && !applying.has(r.id)) void restore(r.id);
     },
 
     setRecording(rigId, recording) {
@@ -753,6 +894,11 @@ useRemote.subscribe((state, prev) => {
       camera.lose(r.id, "Se desconectó el celular. Cuando vuelva a conectarse (abrí de nuevo la cámara en el celular) sigue acá.");
     }
   }
+});
+
+/** A film that opens puts the cameras as it remembers them. */
+useEditor.subscribe((state, prev) => {
+  if (state.filmId && state.filmId !== prev.filmId) useCamera.getState().restoreAll();
 });
 
 navigator.mediaDevices?.addEventListener("devicechange", () => void useCamera.getState().refreshDevices());

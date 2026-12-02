@@ -1,4 +1,4 @@
-import { type CameraControl, type ControlValue, applyTrackControl, readTrackControls } from "@gepetta/protocol";
+import { type CameraControl, type ControlValue, applyTrackControl, readTrackControls, setupOrder, setupStep, snapshotControls } from "@gepetta/protocol";
 import { type CameraSource, type CapturedStill, Listeners, type SourceOption } from "./types";
 
 /** Webcams through getUserMedia. Controls depend on what the browser/driver exposes. */
@@ -101,7 +101,13 @@ export async function openWebcam(deviceId: string | null, res: ResolutionPreset)
     async setControl(control: CameraControl, value: ControlValue) {
       if (asleep) {
         // Kept, and set when it turns on again.
-        controls = controls.map((c) => (c.key === control.key && "value" in c ? ({ ...c, value } as CameraControl) : c));
+        controls = controls.map((c) => {
+          if (c.key === control.key && "value" in c) return { ...c, value, ...(c.kind === "range" && { auto: false }) } as CameraControl;
+          // A mode governs its values (automatic: the camera's; manual: ours), and a value set by hand makes its mode manual.
+          if (c.kind === "range" && c.manualMode === control.key) return { ...c, auto: value !== "manual" };
+          if (control.kind === "range" && c.kind === "choice" && c.key === control.manualMode) return { ...c, value: "manual" };
+          return c;
+        });
         listeners.emit();
         return;
       }
@@ -138,10 +144,11 @@ export async function openWebcam(deviceId: string | null, res: ResolutionPreset)
           stream = next;
           track = stream.getVideoTracks()[0]!;
           // The camera starts again with its own defaults: put back what was set.
-          const fresh = readTrackControls(track);
-          for (const c of controls) {
-            const now = fresh.find((f) => f.key === c.key);
-            if (now && "value" in c && "value" in now && now.value !== c.value) await applyTrackControl(track, c, c.value).catch(() => undefined);
+          // Modes first, and no value whose mode is automatic (setting it would make the mode manual).
+          const kept = snapshotControls(controls);
+          for (const key of setupOrder(readTrackControls(track), kept)) {
+            const step = setupStep(readTrackControls(track), kept, key);
+            if (step) await applyTrackControl(track, step.control, step.value).catch(() => undefined);
           }
           controls = readTrackControls(track);
           video.srcObject = stream;

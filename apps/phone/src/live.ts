@@ -151,7 +151,7 @@ export function renderLive(root: HTMLElement) {
   }
 
   function sendControls() {
-    conn?.send({ t: "controls", controls });
+    conn?.send({ t: "controls", controls, camera: `${phoneId()}:${facing}` });
   }
 
   // ---- Camera ----
@@ -252,6 +252,11 @@ export function renderLive(root: HTMLElement) {
   // Where a photo comes from: the video being watched (what is seen is what is kept: focus and light
   // stay as set), or a photo taken apart (the camera's biggest, but taking it the browser starts the
   // camera again and the lens moves by itself, even with manual focus).
+  /** This phone's own name for the computer, made once: films remember each camera's settings by it. */
+  function phoneId(): string {
+    return recall(PHONE_ID) ?? remember(PHONE_ID, typeof crypto.randomUUID === "function" ? crypto.randomUUID() : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`);
+  }
+  const PHONE_ID = "gepetta.phoneId";
   const PHOTO_FROM = "gepetta.photoFrom";
   // The long side of the video (and so of a photo that comes from it): bigger is slower to watch.
   /** The values each camera takes, measured once (see measureCamera). */

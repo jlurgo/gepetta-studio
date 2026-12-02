@@ -31,6 +31,8 @@ export interface CameraSource {
   setControl(control: CameraControl, value: ControlValue): Promise<void>;
   /** `average` > 1 averages that many frames to reduce noise (webcams only). */
   capture(average: number): Promise<CapturedStill>;
+  /** What tells this very camera from any other, when the device says (a phone: itself and which of its cameras). */
+  identity?(): string | null;
   /** Clockwise degrees the picture must turn to be upright, when the device knows (phones). */
   autoRotation?(): number | null;
   /** Called whenever controls or readiness change. Returns an unsubscribe function. */

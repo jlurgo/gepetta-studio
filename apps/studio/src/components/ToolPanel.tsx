@@ -5,6 +5,7 @@ import { addTrack, capture, startVideo, stopRecording } from "../state/actions";
 import { type Rig, rigColor, useCamera } from "../state/camera";
 import { useEditor } from "../state/editor";
 import { BRUSHES, type BrushKind, PAINT_COLORS, SCULPT_MODES, SHAPES, type SculptMode, type ShapeKind, type StageTool, currentSettings, hasSettings, usePaint } from "../state/paint";
+import { CameraSetups } from "./CameraSetups";
 import { CameraControls } from "./CameraControls";
 import { FocusMeterPanel } from "./FocusMeterPanel";
 import { FOCUS_KEYS, FocusPanel } from "./FocusPanel";
@@ -316,6 +317,10 @@ function CameraToolPanel() {
           </p>
         )}
         <CameraControls controls={extra} slow={source?.kind === "dslr"} onChange={(c, v) => void setControl(c, v)} />
+      </Section>
+
+      <Section title="Configuraciones" open={false}>
+        <CameraSetups rig={rig} />
       </Section>
 
       <button className="btn small danger" onClick={() => useCamera.getState().removeCamera(rig.id)} disabled={!!rig.recording} title="La saca de la barra; se vuelve a agregar con el «+» de cámara">

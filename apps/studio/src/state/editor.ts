@@ -24,7 +24,7 @@ import {
   updateEntryOp,
 } from "@gepetta/core";
 import { create } from "zustand";
-import { type FilmFile, type FilmMeta, storage } from "../storage";
+import { type CameraSetup, type FilmFile, type FilmMeta, storage } from "../storage";
 import type { LibraryItem } from "./library";
 import type { Release } from "./releases";
 
@@ -69,6 +69,8 @@ export interface EditorState {
   releases: Release[];
   /** The film's resources, to put in it (as many times as wanted); changing it is not undone. */
   library: LibraryItem[];
+  /** Each camera's configuration in this film, by camera (saved with the film, outside the history). */
+  cameras: Record<string, CameraSetup>;
   film: FilmState | null;
   /** History entries that no longer apply, with the reason. */
   errors: Record<string, string>;
@@ -129,6 +131,8 @@ export interface EditorState {
   addRelease(release: Release): void;
   /** Changes the library (saved with the film, outside the history). */
   setLibrary(update: (items: LibraryItem[]) => LibraryItem[]): void;
+  /** Remembers a camera's configuration in the film. */
+  setCameraSetup(key: string, setup: CameraSetup): void;
   setColumns(columns: ColumnRange[] | null): void;
   setSpan(span: EditorState["span"]): void;
   setOnion(patch: Partial<OnionSettings>): void;
@@ -183,8 +187,8 @@ export const useEditor = create<EditorState>((set, get) => {
     const legacy = get().legacy;
     pendingSave = async () => {
       try {
-        const { releases, library } = get();
-        const file: FilmFile = { version: 2, id, history, ...(legacy && { legacy }), ...(releases.length && { releases }), ...(library.length && { library }) };
+        const { releases, library, cameras } = get();
+        const file: FilmFile = { version: 2, id, history, ...(legacy && { legacy }), ...(releases.length && { releases }), ...(library.length && { library }), ...(Object.keys(cameras).length && { cameras }) };
         await storage.saveFilm(file, metaOf(id, film));
         if (get().filmId === id && get().history === history) set({ saveStatus: "saved" });
       } catch (e) {
@@ -228,6 +232,7 @@ export const useEditor = create<EditorState>((set, get) => {
     legacy: null,
     releases: [],
     library: [],
+    cameras: {},
     film: null,
     errors: {},
     cursor: { track: PHOTO_TRACK, cell: 0 },
@@ -259,6 +264,7 @@ export const useEditor = create<EditorState>((set, get) => {
         legacy,
         releases: file.releases ?? [],
         library: file.library ?? [],
+        cameras: file.cameras ?? {},
         film,
         errors,
         cursor: { track: PHOTO_TRACK, cell: nextPhotoCell(film) },
@@ -277,7 +283,7 @@ export const useEditor = create<EditorState>((set, get) => {
 
     async close() {
       await flushSave();
-      set({ filmId: null, history: null, legacy: null, releases: [], library: [], film: null, errors: {}, selection: [], playback: null });
+      set({ filmId: null, history: null, legacy: null, releases: [], library: [], cameras: {}, film: null, errors: {}, selection: [], playback: null });
     },
 
     commit(ops, label, after) {
@@ -350,6 +356,13 @@ export const useEditor = create<EditorState>((set, get) => {
       const { filmId, history, film } = get();
       if (!filmId || !history || !film) return;
       set({ library: update(get().library), saveStatus: "pending" });
+      scheduleSave(filmId, history, film);
+    },
+    setCameraSetup(key, setup) {
+      const { filmId, history, film, cameras } = get();
+      if (!filmId || !history || !film) return;
+      if (JSON.stringify(cameras[key]) === JSON.stringify(setup)) return;
+      set({ cameras: { ...cameras, [key]: setup }, saveStatus: "pending" });
       scheduleSave(filmId, history, film);
     },
     setSpan(span) {
