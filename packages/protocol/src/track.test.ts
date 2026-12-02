@@ -89,6 +89,15 @@ describe("applyTrackControl", () => {
     expect(await sentWith({ whiteBalanceMode: "continuous" }, "manual")).toEqual({ whiteBalanceMode: "manual", colorTemperature: 5000 });
     expect(await sentWith({ whiteBalanceMode: "continuous", colorTemperature: 0 }, "manual")).toEqual({ whiteBalanceMode: "manual", colorTemperature: 5000 });
     expect(await sentWith({ whiteBalanceMode: "manual", colorTemperature: 4250 }, "continuous")).toEqual({ whiteBalanceMode: "continuous" });
+    // Exposure and focus go manual alone: what they report while automatic is not what they are using.
+    const sentMode = async (key: string) => {
+      let sent: unknown = null;
+      const track = { getCapabilities: () => ({ ...CAPS, focusDistance: { min: 0.1, max: 4, step: 0.01 }, iso: { min: 100, max: 1600, step: 1 } }), getSettings: () => ({ focusMode: "continuous", focusDistance: 0.1, exposureMode: "continuous", exposureTime: 0, iso: 100 }), applyConstraints: async (c: { advanced: unknown[] }) => void (sent = c.advanced[0]) } as unknown as MediaStreamTrack;
+      await applyTrackControl(track, { kind: "choice", key, label: "", options: [], value: "continuous" }, "manual");
+      return sent;
+    };
+    expect(await sentMode("focusMode")).toEqual({ focusMode: "manual" });
+    expect(await sentMode("exposureMode")).toEqual({ exposureMode: "manual" });
   });
   it("leaves an automatic focus alone, and a change of the focus mode itself", async () => {
     expect(await asked({ focusMode: "continuous", focusDistance: 0.26 }, zoom, 2)).toEqual({ zoom: 2 });

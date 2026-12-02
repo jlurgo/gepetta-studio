@@ -133,19 +133,15 @@ export async function applyTrackControl(track: MediaStreamTrack, control: Camera
   const constraint: Caps = { [control.key]: value };
   // A manual value only sticks if its mode is manual (e.g. focus distance needs focusMode=manual).
   if (control.kind === "range" && control.manualMode) constraint[control.manualMode] = "manual";
-  // Chrome on Android takes a manual mode only with a value to hold (asked alone, the white balance stays
-  // automatic): the values of that mode go along, as they are now.
-  if (control.kind === "choice" && value === "manual") {
-    const now = track.getSettings() as Caps;
-    const caps = (track.getCapabilities?.() ?? {}) as Caps;
-    for (const [key, meta] of Object.entries(RANGES)) {
-      if (meta.manualMode !== control.key) continue;
-      const range = caps[key] as { min?: number; max?: number } | undefined;
-      if (!range || typeof range.min !== "number" || typeof range.max !== "number") continue;
-      // An automatic white balance does not say its temperature (a moto g reports 0): daylight is a start.
-      const said = now[key];
-      const held = typeof said === "number" && said >= range.min && said <= range.max ? said : key === "colorTemperature" ? Math.min(range.max, Math.max(range.min, 5000)) : null;
-      if (held !== null) constraint[key] = held;
+  // Chrome on Android takes a manual white balance only with a temperature to hold (asked alone, it stays
+  // automatic). Exposure and focus do go manual alone, holding what they had, and say nothing true of it
+  // while automatic (a moto g reports the nearest focus and ISO 100): those are left to the camera.
+  if (control.key === "whiteBalanceMode" && value === "manual") {
+    const range = ((track.getCapabilities?.() ?? {}) as Caps).colorTemperature as { min?: number; max?: number } | undefined;
+    if (range && typeof range.min === "number" && typeof range.max === "number") {
+      // An automatic white balance does not say its temperature either (0): daylight is a start.
+      const said = (track.getSettings() as Caps).colorTemperature;
+      constraint.colorTemperature = typeof said === "number" && said >= range.min && said <= range.max ? said : Math.min(range.max, Math.max(range.min, 5000));
     }
   }
   // Chrome on Android turns a manual focus distance into its inverse (0.26 ↔ 3.85) each time anything
