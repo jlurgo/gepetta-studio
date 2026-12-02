@@ -47,6 +47,19 @@ describe("applyTrackControl", () => {
   it("sends a manual focus along with any other change (Chrome on Android loses it otherwise)", async () => {
     expect(await asked({ focusMode: "manual", focusDistance: 0.26 }, zoom, 2)).toEqual({ zoom: 2, focusMode: "manual", focusDistance: 0.26 });
   });
+  it("sends a value to hold along with a manual mode (Chrome on Android stays automatic otherwise)", async () => {
+    const wbMode = { kind: "choice" as const, key: "whiteBalanceMode", label: "", options: [], value: "continuous" };
+    const sentWith = async (settings: Record<string, unknown>, value: string) => {
+      let sent: unknown = null;
+      const track = { getCapabilities: () => CAPS, getSettings: () => settings, applyConstraints: async (c: { advanced: unknown[] }) => void (sent = c.advanced[0]) } as unknown as MediaStreamTrack;
+      await applyTrackControl(track, wbMode, value);
+      return sent;
+    };
+    expect(await sentWith({ whiteBalanceMode: "continuous", colorTemperature: 4250 }, "manual")).toEqual({ whiteBalanceMode: "manual", colorTemperature: 4250 });
+    expect(await sentWith({ whiteBalanceMode: "continuous" }, "manual")).toEqual({ whiteBalanceMode: "manual", colorTemperature: 5000 });
+    expect(await sentWith({ whiteBalanceMode: "continuous", colorTemperature: 9000 }, "manual")).toEqual({ whiteBalanceMode: "manual", colorTemperature: 7000 });
+    expect(await sentWith({ whiteBalanceMode: "manual", colorTemperature: 4250 }, "continuous")).toEqual({ whiteBalanceMode: "continuous" });
+  });
   it("leaves an automatic focus alone, and a change of the focus mode itself", async () => {
     expect(await asked({ focusMode: "continuous", focusDistance: 0.26 }, zoom, 2)).toEqual({ zoom: 2 });
     expect(await asked({ focusMode: "manual", focusDistance: 0.26 }, focusMode, "continuous")).toEqual({ focusMode: "continuous" });

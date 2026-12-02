@@ -89,6 +89,20 @@ export async function applyTrackControl(track: MediaStreamTrack, control: Camera
   const constraint: Caps = { [control.key]: value };
   // A manual value only sticks if its mode is manual (e.g. focus distance needs focusMode=manual).
   if (control.kind === "range" && control.manualMode) constraint[control.manualMode] = "manual";
+  // Chrome on Android takes a manual mode only with a value to hold (asked alone, the white balance stays
+  // automatic): the values of that mode go along, as they are now.
+  if (control.kind === "choice" && value === "manual") {
+    const now = track.getSettings() as Caps;
+    const caps = (track.getCapabilities?.() ?? {}) as Caps;
+    for (const [key, meta] of Object.entries(RANGES)) {
+      if (meta.manualMode !== control.key) continue;
+      const range = caps[key] as { min?: number; max?: number } | undefined;
+      if (!range || typeof range.min !== "number" || typeof range.max !== "number") continue;
+      // An automatic white balance may not say its temperature: daylight is a start.
+      const held = typeof now[key] === "number" ? (now[key] as number) : key === "colorTemperature" ? 5000 : null;
+      if (held !== null) constraint[key] = Math.min(range.max, Math.max(range.min, held));
+    }
+  }
   // Chrome on Android turns a manual focus distance into its inverse (0.26 ↔ 3.85) each time anything
   // else is set without it: a manual focus always goes along, as it is.
   const settings = track.getSettings() as Caps;
