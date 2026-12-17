@@ -21,9 +21,14 @@ export const CURVE_LABELS: Record<CurveVar, string> = {
   pans: "Parlante (izquierda–derecha)",
 };
 
-/** A clip of the sequence whose curve is shown (its first), if it is still there. */
-export function curveClip(film: FilmState | null, shown: { key: string; v: CurveVar } | null): Clip | null {
+/**
+ * A clip of the sequence whose curve is shown (its first), if it is still
+ * there and the sequence is picked (all of it, or something of it): the curve
+ * of a sequence not picked is neither seen nor worked on.
+ */
+export function curveClip(film: FilmState | null, shown: { key: string; v: CurveVar } | null, selection: readonly string[] = useEditor.getState().selection): Clip | null {
   if (!film || !shown) return null;
+  if (!selection.some((id) => film.clips[id] && sequenceKey(film.clips[id]!) === shown.key)) return null;
   const own = film.clips[shown.key];
   const clip = own && sequenceKey(own) === shown.key ? own : Object.values(film.clips).filter((c) => c.seq === shown.key).sort((a, b) => a.start - b.start)[0];
   return clip && curveFits(clip, shown.v) ? clip : null;

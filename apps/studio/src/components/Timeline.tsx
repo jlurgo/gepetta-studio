@@ -355,7 +355,7 @@ export function Timeline() {
   // The curve being worked on, over its sequence: its places, and the values its height stands for.
   const curveShown = useCurve((s) => s.shown);
   const curve = useMemo(() => {
-    const clip = curveClip(film, curveShown);
+    const clip = curveClip(film, curveShown, selection);
     if (!film || !clip || !curveShown) return null;
     const points = curvePoints(film, clip, curveShown.v);
     if (!points.length) return null;
@@ -363,7 +363,7 @@ export function Timeline() {
     const pad = curveShown.v === "scale" ? 0.5 : curveShown.v === "rotation" ? 45 : 100;
     const span = CURVE_RANGE[curveShown.v] ?? { min: Math.min(...values) - pad, max: Math.max(...values) + pad };
     return { clip, v: curveShown.v, points, span };
-  }, [film, curveShown]);
+  }, [film, curveShown, selection]);
   const index: CellIndex = useMemo(() => (film ? cellIndex(film) : new Map()), [film]);
   // Where each sequence starts and ends in its track (its pictures follow each other).
   const runEnds = useMemo(() => {
