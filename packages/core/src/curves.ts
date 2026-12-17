@@ -7,9 +7,9 @@ import { sequenceRun } from "./trim";
  * the color adjustments, and where, how big and how turned each one is. A
  * sound: the volume and the speaker of each of its cells.
  */
-export type CurveVar = "opacity" | "brightness" | "contrast" | "saturation" | "x" | "y" | "scale" | "rotation" | "gains" | "pans";
+export type CurveVar = "opacity" | "brightness" | "contrast" | "saturation" | "blacks" | "gamma" | "whites" | "x" | "y" | "scale" | "rotation" | "gains" | "pans";
 
-export const PICTURE_CURVES = ["opacity", "brightness", "contrast", "saturation", "x", "y", "scale", "rotation"] as const satisfies readonly CurveVar[];
+export const PICTURE_CURVES = ["opacity", "brightness", "contrast", "saturation", "blacks", "gamma", "whites", "x", "y", "scale", "rotation"] as const satisfies readonly CurveVar[];
 export const SOUND_CURVES = ["gains", "pans"] as const satisfies readonly CurveVar[];
 
 /** The values a curve can take (none: any). */
@@ -18,13 +18,16 @@ export const CURVE_RANGE: Partial<Record<CurveVar, { min: number; max: number }>
   brightness: { min: -1, max: 1 },
   contrast: { min: -1, max: 1 },
   saturation: { min: -1, max: 1 },
+  blacks: { min: 0, max: 0.9 },
+  gamma: { min: -1, max: 1 },
+  whites: { min: 0, max: 0.9 },
   gains: { min: 0, max: 2 },
   pans: { min: -1, max: 1 },
 };
 
 const SOUND_DEFAULT = { gains: 1, pans: 0 } as const;
 const isSound = (v: CurveVar): v is "gains" | "pans" => v === "gains" || v === "pans";
-const isEffect = (v: CurveVar): v is "brightness" | "contrast" | "saturation" => v === "brightness" || v === "contrast" || v === "saturation";
+const isEffect = (v: CurveVar): v is "brightness" | "contrast" | "saturation" | "blacks" | "gamma" | "whites" => ["brightness", "contrast", "saturation", "blacks", "gamma", "whites"].includes(v);
 
 /**
  * A place of a sequence's curve: a picture (at its first cell) or a cell of a
