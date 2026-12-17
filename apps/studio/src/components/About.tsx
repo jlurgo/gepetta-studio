@@ -3,9 +3,25 @@ import { Dialog } from "./Dialog";
 
 type Found = { state: "idle" | "checking" | "unsupported" | "latest" | "downloading" | "ready" | "error"; version?: string; message?: string; percent?: number };
 
-/** This app's version (null: not known — in a browser, or an app not restarted since it was updated). */
-function useVersion(): { version: string; can: boolean } | null {
-  const [info, setInfo] = useState<{ version: string; can: boolean } | null>(null);
+declare const __APP_VERSION__: string;
+
+/** Empty when the dev server has not restarted since the version was built in. */
+const BUILT_AS = typeof __APP_VERSION__ === "string" ? __APP_VERSION__ : "";
+
+interface Info {
+  version: string;
+  /** Whether it updates itself (installed on Windows). */
+  can: boolean;
+  /** The desktop app has not restarted since it was updated: it cannot look for updates until it does. */
+  stale?: boolean;
+}
+
+/**
+ * This app's version: the one it was built as, until its desktop part says
+ * which it is running as (and whether it updates itself).
+ */
+function useVersion(): Info {
+  const [info, setInfo] = useState<Info>({ version: BUILT_AS, can: false, stale: !!window.gepetta && !window.gepetta.updates.info });
   useEffect(() => void window.gepetta?.updates.info?.().then(setInfo, () => undefined), []);
   return info;
 }
@@ -14,7 +30,7 @@ function useVersion(): { version: string; can: boolean } | null {
 export function VersionButton() {
   const info = useVersion();
   const [open, setOpen] = useState(false);
-  if (!info) return null;
+  if (!info.version) return null;
   return (
     <>
       <button className="version-btn" onClick={() => setOpen(true)} title="Versión de Gepetta Studio y actualizaciones">
@@ -26,7 +42,7 @@ export function VersionButton() {
 }
 
 /** The version, and a button that looks for a newer one, downloads it and installs it. */
-function AboutDialog({ info, onClose }: { info: { version: string; can: boolean }; onClose(): void }) {
+function AboutDialog({ info, onClose }: { info: Info; onClose(): void }) {
   const [found, setFound] = useState<Found>({ state: "idle" });
   const updates = window.gepetta?.updates;
   useEffect(() => {
@@ -57,7 +73,9 @@ function AboutDialog({ info, onClose }: { info: { version: string; can: boolean 
       <p className="about-version">
         Versión <strong>{info.version}</strong>
       </p>
-      {!info.can ? (
+      {info.stale ? (
+        <p className="hint">Para buscar actualizaciones desde acá, cerrá la app y volvé a abrirla.</p>
+      ) : !info.can ? (
         <p className="hint">Esta copia no se actualiza sola (solo la instalada en Windows lo hace).</p>
       ) : (
         <>
