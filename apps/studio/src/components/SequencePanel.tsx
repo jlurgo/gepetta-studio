@@ -1,4 +1,6 @@
 import { SequenceCuts } from "./SequenceCuts";
+import { CurvePicker } from "./CurvePicker";
+import { PICTURE_CURVES } from "@gepetta/core";
 import { type Clip, interpolateOps, relayOps, sequenceClips, setSequenceOps } from "@gepetta/core";
 import { useEditor } from "../state/editor";
 import { useLayers } from "../state/layers";
@@ -61,6 +63,7 @@ export function SequencePanel({ seq }: { seq: string }) {
         Celdas {first.start + 1}–{last.start + last.length} · {tracks.join(", ")}
       </p>
       <SequenceCuts clip={first} />
+      <CurvePicker clip={first} vars={PICTURE_CURVES} />
       <div className="action-row">
         <button className="btn small" onClick={() => setSelection(ids)}>
           Elegir sus imágenes

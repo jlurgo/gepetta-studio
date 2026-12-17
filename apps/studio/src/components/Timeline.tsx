@@ -1,4 +1,5 @@
-import { type CellIndex, type Clip, type ClipId, type Edge, clipAt, soundRate, soundTime, sequenceRun, slipOps, slipRoom, stretchOps, stretchRoom, trackClips, trimOps, trimRoom, type GroupId, type Op, PEAKS_PER_SECOND, type TimelineRow, type Track, type TrackId, cellGain, cellIndex, groupTracks, groupWithin, timelineRows, clipEnd, composeTransforms, columnsContain, fadeAt, extendColumns, playedCell, stackAt, toggleColumns } from "@gepetta/core";
+import { type CellIndex, type Clip, type ClipId, type Edge, CURVE_RANGE, type CurvePoint, type CurveVar, curvePoints, removePointOps, setPointOps, withPoint, clipAt, soundRate, soundTime, sequenceRun, slipOps, slipRoom, stretchOps, stretchRoom, trackClips, trimOps, trimRoom, type GroupId, type Op, PEAKS_PER_SECOND, type TimelineRow, type Track, type TrackId, cellGain, cellIndex, groupTracks, groupWithin, timelineRows, clipEnd, composeTransforms, columnsContain, fadeAt, extendColumns, playedCell, stackAt, toggleColumns } from "@gepetta/core";
+import { CURVE_LABELS, curveClip, useCurve } from "../state/curve";
 import { askToJoin, joinWith, useJoinAsk } from "../state/sequences";
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { type CellItem, CellCanvas } from "./CellCanvas";
@@ -271,6 +272,8 @@ type Gesture =
   | { kind: "trim"; x0: number; id: ClipId; edge: Edge; dx: number; stretch: boolean }
   /** A trimmed sequence, picked whole and taken by its pictures: what it shows slides under its edges. */
   | { kind: "slip"; x0: number; id: ClipId; dx: number }
+  /** A place of the curve shown over a sequence, taken up or down: a control point with that value. */
+  | { kind: "curve"; at: { clip: ClipId; cell: number }; value: number }
   | { kind: "band"; x0: number; y0: number; x1: number; y1: number; add: boolean; base: ClipId[] }
   | { kind: "columns"; x0: number; dx: number; moved: boolean }
   /** A loop film: turning the drum (dragging the ruler), or its length (dragging the mark where the drum ends). */
@@ -349,6 +352,18 @@ export function Timeline() {
   const soundView = useSound((s) => s.view);
   const pickAt = useRef<{ track: string; cell: number } | null>(null);
   const joinAsk = useJoinAsk((s) => s.ask);
+  // The curve being worked on, over its sequence: its places, and the values its height stands for.
+  const curveShown = useCurve((s) => s.shown);
+  const curve = useMemo(() => {
+    const clip = curveClip(film, curveShown);
+    if (!film || !clip || !curveShown) return null;
+    const points = curvePoints(film, clip, curveShown.v);
+    if (!points.length) return null;
+    const values = points.map((p) => p.value);
+    const pad = curveShown.v === "scale" ? 0.5 : curveShown.v === "rotation" ? 45 : 100;
+    const span = CURVE_RANGE[curveShown.v] ?? { min: Math.min(...values) - pad, max: Math.max(...values) + pad };
+    return { clip, v: curveShown.v, points, span };
+  }, [film, curveShown]);
   const index: CellIndex = useMemo(() => (film ? cellIndex(film) : new Map()), [film]);
   // Where each sequence starts and ends in its track (its pictures follow each other).
   const runEnds = useMemo(() => {
@@ -686,6 +701,19 @@ export function Timeline() {
 
   // -- pointer gestures ------------------------------------------------------
 
+  // The curve's drawing: inside its track's row, over the sequence's bar.
+  const CURVE_TOP = 5;
+  const CURVE_H = TRACK_H - 20;
+  const curveWidth = (pt: CurvePoint) => (curve?.clip.sound ? 1 : (film!.clips[pt.clip]?.length ?? 1));
+  const curveY = (value: number) => (curve ? CURVE_TOP + (1 - (value - curve.span.min) / (curve.span.max - curve.span.min || 1)) * CURVE_H : 0);
+  /** The place of the curve under the pointer, when it is on the line there (or on its control point). */
+  const curveHit = (p: ReturnType<typeof at>): CurvePoint | null => {
+    if (!curve || p.track?.id !== curve.clip.track) return null;
+    const pt = curve.points.find((q) => p.cell >= q.cell && p.cell < q.cell + curveWidth(q));
+    if (!pt) return null;
+    return Math.abs(p.y - topOf(curve.clip.track) - curveY(pt.value)) <= 8 ? pt : null;
+  };
+
   function onPointerDown(e: React.PointerEvent) {
     if (useJoinAsk.getState().ask) useJoinAsk.setState({ ask: null });
     if (e.button !== 0) return;
@@ -754,6 +782,12 @@ export function Timeline() {
     if (liveRig) {
       capturePointer(e);
       setGesture({ kind: "live", rig: liveRig.id, x0: p.x, y0: p.y, moved: false, to: null });
+      return;
+    }
+    const onCurve = curveHit(p);
+    if (onCurve) {
+      capturePointer(e);
+      setGesture({ kind: "curve", at: { clip: onCurve.clip, cell: onCurve.cell }, value: onCurve.value });
       return;
     }
     const target = (e.target as HTMLElement).closest<HTMLElement>("[data-clip]");
@@ -860,6 +894,14 @@ export function Timeline() {
       if (moved !== gesture.moved || to?.track !== gesture.to?.track || to?.v !== gesture.to?.v) setGesture({ ...gesture, moved, to });
       return;
     }
+    if (gesture.kind === "curve") {
+      if (!curve) return;
+      const { min, max } = curve.span;
+      const raw = max - ((p.y - topOf(curve.clip.track) - CURVE_TOP) / CURVE_H) * (max - min);
+      const value = Math.max(min, Math.min(max, Math.round(raw * 100) / 100));
+      if (value !== gesture.value) setGesture({ ...gesture, value });
+      return;
+    }
     if (gesture.kind === "length") {
       const dx = Math.max(1 - shown, Math.round((p.x - gesture.x0) / cw));
       if (dx !== gesture.dx) setGesture({ ...gesture, dx });
@@ -918,6 +960,11 @@ export function Timeline() {
     const p = at(e);
     if (g.kind === "turn") {
       if (!g.moved && p.v < r + shown) useEditor.getState().moveTo(p.cell, undefined);
+      return;
+    }
+    if (g.kind === "curve") {
+      // A click on the line puts the point at the value it has; dragged, at the one it was taken to.
+      if (curve) useEditor.getState().commit(setPointOps(film!, curve.clip, curve.v, g.at, g.value), `Punto de ${CURVE_LABELS[curve.v].toLowerCase()}`, { plain: true });
       return;
     }
     if (g.kind === "length") {
@@ -1017,6 +1064,12 @@ export function Timeline() {
 
   function onDoubleClick(e: React.MouseEvent) {
     const p = at(e);
+    const point = curveHit(p);
+    if (point && curve) {
+      // On a control point of the curve: out it goes (its place follows the points around it again).
+      if (point.key) useEditor.getState().commit(removePointOps(film!, curve.clip, curve.v, point), `Sacar un punto de ${CURVE_LABELS[curve.v].toLowerCase()}`, { plain: true });
+      return;
+    }
     // By the cell, not by what is under the pointer: the timeline holds the pointer since it went down.
     const hit = p.track ? clipAt(film!, p.track.id, p.cell)?.id : undefined;
     if (hit && film!.clips[hit]?.sound) {
@@ -1436,6 +1489,31 @@ export function Timeline() {
                 });
               }),
             )}
+
+            {/* The curve being worked on, over its sequence: a line through its places, a dot on each control point. */}
+            {curve &&
+              laps.map((l) => {
+                const pts = gesture?.kind === "curve" ? withPoint(curve.points, curve.v, gesture.at, gesture.value) : curve.points;
+                const x0 = pts[0]!.cell;
+                const last = pts.at(-1)!;
+                const w = (last.cell + curveWidth(last) - x0) * cw;
+                const px = (pt: CurvePoint) => (pt.cell - x0 + curveWidth(pt) / 2) * cw;
+                const line = [`0,${curveY(pts[0]!.value)}`, ...pts.map((pt) => `${px(pt)},${curveY(pt.value)}`), `${w},${curveY(last.value)}`].join(" ");
+                const held = gesture?.kind === "curve" ? pts.find((pt) => pt.clip === gesture.at.clip && pt.cell === gesture.at.cell) : null;
+                return (
+                  <svg key={`curve${l}`} className="tl-curve" style={{ left: x0 * cw + lapX(l), top: topOf(curve.clip.track), width: w, height: TRACK_H }}>
+                    <polyline points={line} />
+                    {pts.filter((pt) => pt.key).map((pt) => (
+                      <circle key={`${pt.clip}:${pt.cell}`} cx={px(pt)} cy={curveY(pt.value)} r={4} />
+                    ))}
+                    {held && (
+                      <text x={Math.min(w - 30, px(held) + 7)} y={Math.max(11, curveY(held.value) - 6)}>
+                        {Math.round(held.value * 100) / 100}
+                      </text>
+                    )}
+                  </svg>
+                );
+              })}
 
             {/* A sequence being trimmed: where it will start and end. */}
             {gesture?.kind === "trim" &&

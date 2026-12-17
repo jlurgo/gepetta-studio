@@ -117,7 +117,7 @@ export interface EditorState {
    * if it is still the last one done, e.g. pictures of a video being recorded.
    * Returns the step's id.
    */
-  commit(ops: Op[], label?: string, after?: { cursor?: GridCursor; selection?: ClipId[]; amend?: string }): string | null;
+  commit(ops: Op[], label?: string, after?: { cursor?: GridCursor; selection?: ClipId[]; amend?: string; plain?: boolean }): string | null;
   undo(): void;
   redo(): void;
   /** History cursor (undo position), not the grid cursor. */
@@ -180,6 +180,12 @@ function fixCursor(film: FilmState, cursor: GridCursor): GridCursor {
 function nextPhotoCell(film: FilmState): number {
   const last = trackClips(film, PHOTO_TRACK).at(-1);
   return wrapCell(film, last ? last.start + last.length : 0);
+}
+
+/** What every change goes through before it is kept (see state/curve.ts); `plain` changes skip it. */
+let commitFilter: ((film: FilmState, ops: Op[]) => Op[]) | null = null;
+export function setCommitFilter(filter: typeof commitFilter) {
+  commitFilter = filter;
 }
 
 export const useEditor = create<EditorState>((set, get) => {
@@ -287,8 +293,9 @@ export const useEditor = create<EditorState>((set, get) => {
     },
 
     commit(ops, label, after) {
-      const { history } = get();
+      const { history, film } = get();
       if (!history || ops.length === 0) return null;
+      if (commitFilter && film && !after?.plain) ops = commitFilter(film, ops);
       const last = history.entries[history.cursor - 1];
       if (after?.amend && last?.id === after.amend) {
         const entry = { ...last, ops: [...last.ops, ...ops], ...(label && { label }) };

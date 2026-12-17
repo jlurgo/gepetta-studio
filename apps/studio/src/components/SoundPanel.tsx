@@ -1,4 +1,6 @@
 import { SequenceCuts } from "./SequenceCuts";
+import { CurvePicker } from "./CurvePicker";
+import { SOUND_CURVES } from "@gepetta/core";
 import { type Clip, clipAt, clipEnd, soundRate, trackVolume } from "@gepetta/core";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { makeBus } from "../media/mixer";
@@ -113,6 +115,7 @@ export function SoundDetails({ clip: picked }: { clip: Clip | null }) {
         </button>
       </div>
       <SequenceCuts clip={clip} />
+      <CurvePicker clip={clip} vars={SOUND_CURVES} level={false} />
       <p className="hint">
         Cada celda es un pedacito del sonido: ⌫ saca el de la celda, la barra mete silencio, Ctrl + X / C / V lo cortan, copian y pegan, y arrastrando el borde se alarga o se
         acorta.

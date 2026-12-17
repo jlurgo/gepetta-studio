@@ -3586,3 +3586,38 @@ input[type="range"] {
   box-shadow: 0 4px 16px rgb(0 0 0 / 0.4);
   font-size: 13px;
 }
+
+/* The curve of a sequence being worked on, drawn over it in the timeline. */
+.tl-curve {
+  position: absolute;
+  z-index: 7;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.tl-curve polyline {
+  fill: none;
+  stroke: #fff;
+  stroke-width: 2;
+  filter: drop-shadow(0 0 1.5px rgb(0 0 0 / 0.9));
+}
+
+.tl-curve circle {
+  fill: var(--accent);
+  stroke: #fff;
+  stroke-width: 1.5;
+  filter: drop-shadow(0 0 1.5px rgb(0 0 0 / 0.9));
+}
+
+.tl-curve text {
+  fill: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  paint-order: stroke;
+  stroke: rgb(0 0 0 / 0.8);
+  stroke-width: 3px;
+}
+
+.curve-picker {
+  margin: 8px 0;
+}
