@@ -127,6 +127,11 @@ export function removePointOps(film: FilmState, clip: Clip, v: CurveVar, at: Pic
   return writeOps(film, clip, v, relax(curvePoints(film, clip, v).map((p) => (same(p, at) ? { ...p, key: false } : p))));
 }
 
+/** Takes every control point out of the curve: each place keeps the value it has, on its own. */
+export function clearPointsOps(film: FilmState, clip: Clip, v: CurveVar): Op[] {
+  return writeOps(film, clip, v, curvePoints(film, clip, v).map((p) => ({ ...p, key: false })));
+}
+
 /** Moves the whole curve up or down by `delta`, its shape as it is (as far as the values go). */
 export function shiftCurveOps(film: FilmState, clip: Clip, v: CurveVar, delta: number): Op[] {
   return writeOps(film, clip, v, curvePoints(film, clip, v).map((p) => ({ ...p, value: clamp(v, p.value + delta) })));
@@ -137,9 +142,10 @@ export function shiftCurveOps(film: FilmState, clip: Clip, v: CurveVar, delta: n
  * worked on: what it changes at some places of the curve makes control points
  * there (the places between control points follow); changing every place at
  * once moves the whole curve, by what its first place moves. Returns the ops
- * to keep instead.
+ * to keep instead. Without `points` only the last holds (a curve that is not
+ * the one being worked on: its level still moves it whole).
  */
-export function curveCommit(film: FilmState, ops: Op[], clipId: ClipId, v: CurveVar): Op[] {
+export function curveCommit(film: FilmState, ops: Op[], clipId: ClipId, v: CurveVar, points = true): Op[] {
   const clip = film.clips[clipId];
   if (!clip || !curveFits(clip, v)) return ops;
   let after: FilmState;
@@ -160,6 +166,7 @@ export function curveCommit(film: FilmState, ops: Op[], clipId: ClipId, v: Curve
   if (count === now.length && now.length > 1) {
     const delta = now[0]!.value - before[0]!.value;
     next = before.map((p) => ({ ...p, value: clamp(v, p.value + delta) }));
-  } else next = relax(now.map((p, i) => (changed[i] ? { ...p, key: true } : p)));
+  } else if (!points) return ops;
+  else next = relax(now.map((p, i) => (changed[i] ? { ...p, key: true } : p)));
   return [...ops, ...writeOps(after, then, v, next)];
 }

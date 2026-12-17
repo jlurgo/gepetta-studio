@@ -1,7 +1,7 @@
 import { SequenceCuts } from "./SequenceCuts";
 import { sequenceName } from "./SequencePanel";
 import { moveClips } from "../state/actions";
-import { CurvePicker } from "./CurvePicker";
+import { CurveBar } from "./CurvePicker";
 import { SOUND_CURVES } from "@gepetta/core";
 import { type Clip, clipAt, clipEnd, soundRate, trackVolume } from "@gepetta/core";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -127,6 +127,7 @@ export function SoundDetails({ clip: picked }: { clip: Clip | null }) {
       </label>
       <ClipSpectrum filmId={filmId} clip={clip} fps={fps} />
       <OpacitySlider key={clip.id} what="Volumen de todo el sonido" value={clip.opacity} onCommit={(opacity) => commit([{ type: "clip.update", id: clip.id, patch: { opacity } }])} />
+      <CurveBar clip={clip} vars={SOUND_CURVES} />
       <p className="hint">El volumen y el parlante de cada celda se pintan en la pantalla grande con las herramientas «Volumen» y «Parlante» de la barra.</p>
       <p className="hint">
         Celdas {clip.start + 1}–{clipEnd(clip)} ({clip.length} {clip.length === 1 ? "celda" : "celdas"}, {seconds(clip.length / fps)}) · desde el segundo {seconds(from)} de un sonido de {seconds(ref.duration)}.
@@ -146,7 +147,6 @@ export function SoundDetails({ clip: picked }: { clip: Clip | null }) {
       </div>
       <SequenceCuts clip={clip} />
       <AlignSound clip={clip} />
-      <CurvePicker clip={clip} vars={SOUND_CURVES} level={false} />
       <p className="hint">
         Cada celda es un pedacito del sonido: ⌫ saca el de la celda, la barra mete silencio, Ctrl + X / C / V lo cortan, copian y pegan, y arrastrando el borde se alarga o se
         acorta.

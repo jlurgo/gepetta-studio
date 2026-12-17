@@ -1,4 +1,4 @@
-import { type Clip, type CurveVar, type FilmState, curveCommit, curveFits, sequenceKey } from "@gepetta/core";
+import { type Clip, type CurveVar, type FilmState, PICTURE_CURVES, curveCommit, curveFits, sequenceKey } from "@gepetta/core";
 import { create } from "zustand";
 import { setCommitFilter, useEditor } from "./editor";
 
@@ -33,8 +33,25 @@ export function curveClip(film: FilmState | null, shown: { key: string; v: Curve
 setCommitFilter((film, ops) => {
   const { shown } = useCurve.getState();
   const clip = curveClip(film, shown);
-  return clip && shown ? curveCommit(film, ops, clip.id, shown.v) : ops;
+  let out = clip && shown ? curveCommit(film, ops, clip.id, shown.v) : ops;
+  // The other curves of the sequences touched: a value given to all their pictures at once is their level.
+  const seen = new Set<string>();
+  for (const op of ops) {
+    const c = op.type === "clip.update" ? film.clips[op.id] : undefined;
+    if (!c?.seq || c.sound || seen.has(c.seq)) continue;
+    seen.add(c.seq);
+    const keyed = new Set(Object.values(film.clips).flatMap((x) => (x.seq === c.seq ? (x.keys ?? []) : [])));
+    for (const v of PICTURE_CURVES) if (keyed.has(v) && !(clip && shown?.v === v && sequenceKey(clip) === c.seq)) out = curveCommit(film, out, c.id, v, false);
+  }
+  return out;
 });
+
+/** Shows the curve of `v` of the clip's sequence, or hides it when it is the one shown. */
+export function toggleCurve(clip: Clip, v: CurveVar) {
+  const key = sequenceKey(clip);
+  const { shown } = useCurve.getState();
+  useCurve.setState({ shown: shown?.key === key && shown.v === v ? null : { key, v } });
+}
 
 // Another film: no curve of the one before.
 useEditor.subscribe((s, before) => {

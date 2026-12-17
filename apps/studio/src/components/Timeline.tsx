@@ -1304,6 +1304,13 @@ export function Timeline() {
             onPointerUp={onPointerUp}
             onClick={onClick}
             onDoubleClick={onDoubleClick}
+            onContextMenu={(e) => {
+              // The right button on a control point of the curve shown takes it out.
+              const point = curveHit(at(e));
+              if (!point || !curve) return;
+              e.preventDefault();
+              if (point.key) useEditor.getState().commit(removePointOps(film, curve.clip, curve.v, point), `Sacar un punto de ${CURVE_LABELS[curve.v].toLowerCase()}`, { plain: true });
+            }}
             onDragOver={onDragOver}
             onDragLeave={(e) => !e.currentTarget.contains(e.relatedTarget as Node) && setDropAt(null)}
             onDrop={onDrop}

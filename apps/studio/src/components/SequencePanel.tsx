@@ -1,5 +1,5 @@
 import { SequenceCuts } from "./SequenceCuts";
-import { CurvePicker } from "./CurvePicker";
+import { CurveBar, useCurveOf } from "./CurvePicker";
 import { PICTURE_CURVES } from "@gepetta/core";
 import { type Clip, interpolateOps, relayOps, sequenceClips, setSequenceOps } from "@gepetta/core";
 import { useEditor } from "../state/editor";
@@ -48,6 +48,7 @@ export function SequencePanel({ seq }: { seq: string }) {
   const ids = clips.map((c) => c.id);
   const { commit, moveTo, setSelection } = useEditor.getState();
   const first = clips[0]!;
+  const curveOf = useCurveOf(first);
   const last = clips[clips.length - 1]!;
   const lengths = new Set(clips.map((c) => c.length));
   const each = lengths.size === 1 ? first.length : null;
@@ -63,7 +64,6 @@ export function SequencePanel({ seq }: { seq: string }) {
         Celdas {first.start + 1}–{last.start + last.length} · {tracks.join(", ")}
       </p>
       <SequenceCuts clip={first} />
-      <CurvePicker clip={first} vars={PICTURE_CURVES} />
       <div className="action-row">
         <button className="btn small" onClick={() => setSelection(ids)}>
           Elegir sus imágenes
@@ -112,8 +112,10 @@ export function SequencePanel({ seq }: { seq: string }) {
       <SequenceFade ids={ids} />
 
       <h4>Imagen</h4>
+      <CurveBar clip={first} vars={["x", "y", "scale", "rotation"]} />
       <ShotEditor
         mixed
+        curveOf={curveOf}
         value={shotOf(first)}
         onPreview={(change) => useShotPreview.setState({ preview: { ids, change } })}
         onCommit={(change) => commitShot(ids, change)}
