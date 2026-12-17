@@ -3711,3 +3711,15 @@ input[type="range"] {
   height: min(var(--timeline-h), 78vh);
   max-height: none;
 }
+
+/* The text tool's controls. */
+.text-fields {
+  display: grid;
+  gap: 8px;
+}
+
+.text-fields textarea {
+  width: 100%;
+  resize: vertical;
+  font: inherit;
+}

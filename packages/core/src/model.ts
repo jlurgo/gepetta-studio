@@ -195,7 +195,7 @@ export function clipFrom(clip: Clip, by: number, fps: number): Clip {
   return { ...clip, sound };
 }
 
-export type StrokeTool = "draw" | "erase" | "tint" | "shape" | "fill" | "clone";
+export type StrokeTool = "draw" | "erase" | "tint" | "shape" | "fill" | "clone" | "text";
 
 /**
  * A stroke of a drawing tool on a picture, kept as what was done (so it can be
@@ -222,6 +222,19 @@ export interface Stroke {
   /** Where `layer` goes, in the picture's pixels (missing: over the whole picture). */
   box?: { x: number; y: number; width: number; height: number };
   hidden?: boolean;
+  /**
+   * A text: what it says (lines apart by "\n"). Its one point is where it
+   * goes (its top, and its left, middle or right as it is aligned), its
+   * width there being the size of its letters.
+   */
+  text?: string;
+  /** A text's typeface (see TEXT_FONTS in the studio; absent: the plain one). */
+  font?: string;
+  bold?: boolean;
+  italic?: boolean;
+  align?: "left" | "center" | "right";
+  /** A text's letters outlined: the color, and how thick as a fraction of their size. */
+  outline?: { color: string; width: number };
 }
 
 /** The track every photo goes to by default. Films always have it (it can be hidden or moved, not removed). */

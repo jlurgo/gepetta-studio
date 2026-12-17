@@ -18,6 +18,7 @@ export const TOOLS: { id: StageTool; icon: IconName; label: string; key: string 
   { id: "fill", icon: "fill", label: "Rellenar", key: "F" },
   { id: "tint", icon: "tint", label: "Teñir", key: "T" },
   { id: "shape", icon: "shape", label: "Formas", key: "U" },
+  { id: "text", icon: "text", label: "Texto", key: "X" },
   { id: "clone", icon: "stamp", label: "Sello de clonar", key: "S" },
   { id: "sculpt", icon: "sculpt", label: "Esculpir trazos", key: "K" },
   { id: "lasso", icon: "lasso", label: "Lazo", key: "A" },

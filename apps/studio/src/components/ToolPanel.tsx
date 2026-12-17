@@ -1,3 +1,4 @@
+import { TextFields } from "./TextFields";
 import { useEffect, useState } from "react";
 import { RESOLUTIONS, webcamSettings } from "../capture/webcam";
 import type { DslrStatus } from "../native";
@@ -27,6 +28,7 @@ const HINTS: Partial<Record<StageTool, string>> = {
   erase: "Fuerza baja: borra de a poco.",
   fill: `Rellena la zona cerrada donde hacés clic. ${ALT} + clic toma un color de la imagen.`,
   tint: "Cambia el color de lo ya dibujado, sin pintar afuera.",
+  text: "Escribí el texto acá y hacé clic en la imagen donde lo querés. Queda elegido: lo movés, lo agrandás y lo cambiás cuando quieras con «Elegir».",
   shape: "Arrastrá. ⇧ hace cuadrados, círculos y líneas a 45°.",
   clone: `${ALT} + clic elige de dónde copiar; puede ser otra celda (por ejemplo la foto anterior, para borrar un soporte).`,
   picker: "Clic en la imagen para tomar su color.",
@@ -54,7 +56,7 @@ function PaintOptions() {
   const { size, strength } = currentSettings();
   const track = useEditor((s) => s.film?.tracks.find((t) => t.id === s.cursor.track));
   const cell = useEditor((s) => s.cursor.cell);
-  const usesColor = tool === "draw" || tool === "fill" || tool === "tint" || tool === "shape" || tool === "picker";
+  const usesColor = tool === "draw" || tool === "fill" || tool === "tint" || tool === "shape" || tool === "text" || tool === "picker";
 
   return (
     <div className="tool-options">
@@ -69,6 +71,16 @@ function PaintOptions() {
               <span>Rellena</span>
             </label>
           )}
+        </>
+      )}
+      {tool === "text" && (
+        <>
+          <TextFields value={p.textStyle} onChange={(patch) => p.set({ textStyle: { ...p.textStyle, ...patch } })} live />
+          <label className="tool-size" title="Alto de las letras, en porcentaje del alto de la imagen">
+            <span>Tamaño</span>
+            <input type="range" min={2} max={40} value={p.textStyle.size} onChange={(e) => p.set({ textStyle: { ...p.textStyle, size: Number(e.target.value) } })} />
+            <span>{p.textStyle.size} %</span>
+          </label>
         </>
       )}
       {usesColor && (

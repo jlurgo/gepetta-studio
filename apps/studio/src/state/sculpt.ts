@@ -55,7 +55,8 @@ export function beginSculpt(p: Point): boolean {
   const radius = (size / 2) * scale;
   const weights = new Map<string, number[]>();
   for (const s of clip.strokes) {
-    if (!s.points || s.hidden) continue;
+    // A text is not reshaped: its one point is where it goes.
+    if (!s.points || s.hidden || s.tool === "text") continue;
     weights.set(
       s.id,
       s.points.map(([x, y]) => falloff(Math.hypot(x - q.x, y - q.y), radius)),

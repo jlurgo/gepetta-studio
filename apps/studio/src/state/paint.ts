@@ -18,7 +18,9 @@ import { create } from "zustand";
 import { picture, seedPicture, strokesKey } from "../media/composed";
 import { ingestImage, storeBlob } from "../media/ingest";
 import { type Size, drawStack, pictureMatrix } from "../render/frame";
-import { type StrokePoint, along, composeStrokes, drawLine, drawShape, layerAssets, strokeOperation } from "../render/strokes";
+import { type StrokePoint, along, composeStrokes, drawLine, drawShape, drawText, layerAssets, strokeOperation } from "../render/strokes";
+import { useStrokes } from "./strokes";
+import { useLayers } from "./layers";
 import { storage } from "../storage";
 import { useBusy } from "./busy";
 import { useEditor } from "./editor";
@@ -40,7 +42,7 @@ import { ALT } from "../components/keys";
  */
 /** "camera": the active camera (see useCamera), as a tool among the others; "addCamera": choosing one more;
  * "mic", "addMic": the same for microphones (see useMics); "sound": sound files and effects; "gain", "pan": painting each sound cell's volume or speaker on the stage; "sculpt": reshaping the strokes of the picture at the cursor. */
-export type StageTool = "move" | "camera" | "addCamera" | "mic" | "addMic" | "sound" | "gain" | "pan" | "sculpt" | "lasso" | "draw" | "erase" | "fill" | "tint" | "shape" | "clone" | "picker";
+export type StageTool = "move" | "camera" | "addCamera" | "mic" | "addMic" | "sound" | "gain" | "pan" | "sculpt" | "lasso" | "draw" | "erase" | "fill" | "tint" | "shape" | "text" | "clone" | "picker";
 export type BrushKind = "pencil" | "ink" | "marker" | "airbrush";
 export type ShapeKind = "line" | "box" | "ellipse";
 
@@ -84,6 +86,20 @@ export interface CloneSource {
 
 export const PAINT_COLORS = ["#1b1916", "#ffffff", "#ef5b5b", "#ff7a45", "#f5c542", "#5cc8b5", "#4a90e2", "#9b6dd6"];
 
+/** How a text is written; `size` is the height of its letters as a percent of the picture's. */
+export interface TextStyle {
+  text: string;
+  font: string;
+  size: number;
+  bold: boolean;
+  italic: boolean;
+  align: "left" | "center" | "right";
+  outline: boolean;
+  outlineColor: string;
+}
+
+const DEFAULT_TEXT: TextStyle = { text: "", font: "simple", size: 8, bold: true, italic: false, align: "center", outline: true, outlineColor: "#000000" };
+
 interface PaintState {
   tool: StageTool;
   /** The tool to go back to after picking a color. */
@@ -100,8 +116,10 @@ interface PaintState {
   fillTolerance: number;
   cloneSource: CloneSource | null;
   sculpt: SculptMode;
+  /** The text tool: what the next text says and how it looks. */
+  textStyle: TextStyle;
   setTool(tool: StageTool): void;
-  set(patch: Partial<Pick<PaintState, "brush" | "shape" | "shapeFill" | "color" | "smooth" | "fillTolerance" | "sculpt">>): void;
+  set(patch: Partial<Pick<PaintState, "brush" | "shape" | "shapeFill" | "color" | "smooth" | "fillTolerance" | "sculpt" | "textStyle">>): void;
   /** Width and strength of the tool in use. */
   setCurrent(patch: Partial<{ size: number; strength: number }>): void;
   setCloneSource(source: CloneSource | null): void;
@@ -152,6 +170,7 @@ export const usePaint = create<PaintState>((set, get) => ({
   fillTolerance: remembered("fillTolerance", 15),
   cloneSource: null,
   sculpt: remembered("sculpt", "push"),
+  textStyle: { ...DEFAULT_TEXT, ...remembered<Partial<TextStyle>>("textStyle", {}) },
   setTool: (tool) => {
     if (!isPainting(tool)) dropSurface();
     set({ tool, lastTool: tool === "picker" ? get().lastTool : tool });
@@ -170,7 +189,7 @@ export const usePaint = create<PaintState>((set, get) => ({
   pickColor: (color) => {
     remember("color", color);
     const back = get().lastTool;
-    set({ color, tool: back === "fill" || back === "tint" || back === "shape" ? back : "draw" });
+    set({ color, tool: back === "fill" || back === "tint" || back === "shape" || back === "text" ? back : "draw" });
   },
 }));
 
@@ -539,6 +558,10 @@ export function beginStroke(p: Point, pressure: number, pen: boolean, mods: { al
     void fillAt(p);
     return true;
   }
+  if (tool === "text") {
+    void placeText(p);
+    return true;
+  }
   if ((tool === "erase" || tool === "tint") && !at.clip) return true;
   // Only the clone stamp copies; the source stays set for when it comes back.
   const source = tool === "clone" ? paint.cloneSource : null;
@@ -593,6 +616,7 @@ const LABELS: Record<StrokeTool, string> = {
   shape: "Dibujar una forma",
   clone: "Sello de clonar",
   fill: "Rellenar",
+  text: "Escribir un texto",
 };
 
 const round = (v: number) => Math.round(v * 100) / 100;
@@ -636,6 +660,50 @@ function finish(s: LiveStroke) {
 function hexColor(hex: string): [number, number, number] {
   const n = parseInt(hex.slice(1), 16);
   return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+}
+
+/**
+ * The text tool: puts the text written in its options where the picture was
+ * clicked, as a stroke of its own (so it can be picked, moved and rewritten
+ * afterwards), and leaves it picked with the tool that moves things.
+ */
+async function placeText(p: Point) {
+  const surf = await ensureSurface();
+  const { film } = useEditor.getState();
+  if (!surf || !film) return;
+  const { color, textStyle: style } = usePaint.getState();
+  const clip = surf.clipId ? film.clips[surf.clipId] : undefined;
+  const q = filmToPicture(film, surf.track, clip).transformPoint(new DOMPoint(p.x, p.y));
+  const size = round((surf.picture.height * style.size) / 100);
+  const stroke: Omit<Stroke, "layer"> = {
+    id: newId(),
+    tool: "text",
+    strength: 1,
+    color,
+    text: style.text.trim() || "Texto",
+    points: [[round(q.x), round(q.y - size / 2), size, 1]],
+    ...(style.font !== "simple" && { font: style.font }),
+    ...(style.bold && { bold: true }),
+    ...(style.italic && { italic: true }),
+    ...(style.align !== "left" && { align: style.align }),
+    ...(style.outline && { outline: { color: style.outlineColor, width: 0.06 } }),
+  };
+  const ctx = surf.canvas.getContext("2d")!;
+  const k = surfaceScale(surf);
+  ctx.save();
+  ctx.setTransform(k, 0, 0, k, 0, 0);
+  drawText(ctx, stroke);
+  ctx.restore();
+  await keep(surf, Promise.resolve(stroke));
+  if (!surf.clipId) return;
+  // Picked, to move it or change what it says right away.
+  usePaint.getState().setTool("move");
+  // A stroke is picked in the one picture picked.
+  const { clipId, track } = surf;
+  useEditor.getState().setSelection([clipId]);
+  useStrokes.setState({ clip: clipId, ids: [stroke.id] });
+  // Its details, once the editor is done showing the new tool's panel (it does on every change of tool).
+  setTimeout(() => useStrokes.getState().ids.includes(stroke.id) && useLayers.getState().showClip(track), 80);
 }
 
 /** Paint bucket: fills the area around a film point with the color (kept as the filled pixels). */

@@ -2,6 +2,7 @@ import { type Clip, type ClipId, type FilmState, type Op, type Stroke, type Stro
 import { create } from "zustand";
 import { proxyCache } from "../media/cache";
 import { type Size, pictureMatrix } from "../render/frame";
+import { textBox } from "../render/strokes";
 import { storage } from "../storage";
 import { useEditor } from "./editor";
 
@@ -46,6 +47,12 @@ export function withStrokePreview<F extends { clips: Record<ClipId, Clip> }>(fil
 export function strokesBounds(strokes: readonly Stroke[]): { x0: number; y0: number; x1: number; y1: number } | null {
   let b: { x0: number; y0: number; x1: number; y1: number } | null = null;
   for (const s of strokes) {
+    const box = s.tool === "text" ? textBox(s) : null;
+    if (s.tool === "text") {
+      // A text: the box of its letters.
+      if (box) b = b ? { x0: Math.min(b.x0, box.x), y0: Math.min(b.y0, box.y), x1: Math.max(b.x1, box.x + box.width), y1: Math.max(b.y1, box.y + box.height) } : { x0: box.x, y0: box.y, x1: box.x + box.width, y1: box.y + box.height };
+      continue;
+    }
     for (const [x, y, w] of s.points ?? []) {
       const r = w / 2;
       b = b
@@ -95,6 +102,10 @@ function distanceToSegment(px: number, py: number, ax: number, ay: number, bx: n
 export function touchesStroke(stroke: Stroke, x: number, y: number, reach: number): boolean {
   const pts = stroke.points ?? [];
   if (!pts.length) return false;
+  if (stroke.tool === "text") {
+    const box = textBox(stroke);
+    return !!box && x >= box.x - reach && x <= box.x + box.width + reach && y >= box.y - reach && y <= box.y + box.height + reach;
+  }
   if (stroke.tool === "shape") {
     const [a, b] = [pts[0]!, pts[pts.length - 1]!];
     const r = a[2] / 2 + reach;
@@ -211,6 +222,8 @@ export function strokeName(s: Stroke): string {
       return "Relleno";
     case "clone":
       return "Sello";
+    case "text":
+      return `Texto: «${(s.text ?? "").split("\n")[0]!.slice(0, 18)}»`;
   }
 }
 

@@ -1,3 +1,4 @@
+import { TextFields } from "./TextFields";
 import type { Clip, Stroke, StrokePatch } from "@gepetta/core";
 import { useEffect, useRef, useState } from "react";
 import { BRUSHES, type BrushKind, PAINT_COLORS } from "../state/paint";
@@ -5,6 +6,7 @@ import { removeStrokes, selectStrokes, strokeName, updateStrokes, useStrokes } f
 import { Icon, type IconName } from "./Icon";
 
 export const STROKE_ICONS: Record<Stroke["tool"], IconName> = {
+  text: "text",
   draw: "brush",
   erase: "eraser",
   tint: "tint",
@@ -97,7 +99,7 @@ function StrokeEditor({ clip, strokes }: { clip: Clip; strokes: Stroke[] }) {
       )}
       {lines.length > 0 && (
         <CommitSlider
-          label="Grosor"
+          label={first.tool === "text" ? "Tamaño" : "Grosor"}
           value={Math.round(width)}
           min={1}
           max={Math.max(300, Math.round(width))}
@@ -128,6 +130,24 @@ function StrokeEditor({ clip, strokes }: { clip: Clip; strokes: Stroke[] }) {
             </button>
           ))}
         </div>
+      )}
+      {strokes.length === 1 && first.tool === "text" && (
+        <TextFields
+          value={{ text: first.text ?? "", font: first.font ?? "simple", bold: !!first.bold, italic: !!first.italic, align: first.align ?? "left", outline: !!first.outline, outlineColor: first.outline?.color ?? "#000000" }}
+          onChange={(patch) => {
+            const p: StrokePatch = {};
+            if (patch.text !== undefined) p.text = patch.text || "Texto";
+            if (patch.font !== undefined) p.font = patch.font === "simple" ? undefined : patch.font;
+            if (patch.bold !== undefined) p.bold = patch.bold || undefined;
+            if (patch.italic !== undefined) p.italic = patch.italic || undefined;
+            if (patch.align !== undefined) p.align = patch.align === "left" ? undefined : patch.align;
+            if (patch.outline !== undefined || patch.outlineColor !== undefined) {
+              const on = patch.outline ?? !!first.outline;
+              p.outline = on ? { color: patch.outlineColor ?? first.outline?.color ?? "#000000", width: first.outline?.width ?? 0.06 } : undefined;
+            }
+            each(() => p, strokes, "Cambiar el texto");
+          }}
+        />
       )}
       {strokes.every((s) => s.tool === "shape" && s.shape !== "line") && (
         <label className="control toggle">

@@ -74,6 +74,64 @@ export function drawLine(ctx: Ctx, stroke: Pick<Stroke, "tool" | "brush" | "colo
   ctx.restore();
 }
 
+/** The typefaces a text can have: fonts every Mac and Windows computer has, so a film looks alike on both. */
+export const TEXT_FONTS: Record<string, { label: string; css: string }> = {
+  simple: { label: "Simple", css: "Arial, Helvetica, sans-serif" },
+  redonda: { label: "Redonda", css: '"Arial Rounded MT Bold", "Trebuchet MS", Verdana, sans-serif' },
+  clasica: { label: "Clásica", css: 'Georgia, "Times New Roman", serif' },
+  maquina: { label: "Máquina de escribir", css: '"Courier New", Courier, monospace' },
+  impacto: { label: "Impacto", css: 'Impact, "Arial Black", sans-serif' },
+  historieta: { label: "Historieta", css: '"Comic Sans MS", "Chalkboard SE", "Comic Neue", cursive' },
+  manuscrita: { label: "Manuscrita", css: '"Brush Script MT", "Segoe Script", "Snell Roundhand", cursive' },
+};
+
+type TextStroke = Pick<Stroke, "text" | "font" | "bold" | "italic" | "align" | "outline" | "color" | "points">;
+
+const LINE_HEIGHT = 1.2;
+
+function textFont(stroke: TextStroke, size: number): string {
+  return `${stroke.italic ? "italic " : ""}${stroke.bold ? "bold " : ""}${size}px ${(TEXT_FONTS[stroke.font ?? "simple"] ?? TEXT_FONTS.simple!).css}`;
+}
+
+let measurer: OffscreenCanvasRenderingContext2D | null = null;
+
+/** The box a text takes, in the picture's pixels (null: not a text, or one that says nothing). */
+export function textBox(stroke: TextStroke): { x: number; y: number; width: number; height: number } | null {
+  const at = stroke.points?.[0];
+  if (!at || !stroke.text) return null;
+  measurer ??= new OffscreenCanvas(1, 1).getContext("2d");
+  if (!measurer) return null;
+  const size = at[2];
+  measurer.font = textFont(stroke, size);
+  const lines = stroke.text.split("\n");
+  const width = Math.max(1, ...lines.map((l) => measurer!.measureText(l).width));
+  const x = stroke.align === "center" ? at[0] - width / 2 : stroke.align === "right" ? at[0] - width : at[0];
+  return { x, y: at[1], width, height: lines.length * size * LINE_HEIGHT };
+}
+
+/** A text from its point: line under line, outlined first when it has an outline. */
+export function drawText(ctx: Ctx, stroke: TextStroke) {
+  const at = stroke.points?.[0];
+  if (!at || !stroke.text) return;
+  const size = at[2];
+  ctx.save();
+  ctx.font = textFont(stroke, size);
+  ctx.textBaseline = "top";
+  ctx.textAlign = stroke.align ?? "left";
+  ctx.fillStyle = stroke.color ?? "#000";
+  ctx.lineJoin = "round";
+  stroke.text.split("\n").forEach((line, i) => {
+    const y = at[1] + i * size * LINE_HEIGHT + size * 0.1;
+    if (stroke.outline && stroke.outline.width > 0) {
+      ctx.strokeStyle = stroke.outline.color;
+      ctx.lineWidth = size * stroke.outline.width * 2;
+      ctx.strokeText(line, at[0], y);
+    }
+    ctx.fillText(line, at[0], y);
+  });
+  ctx.restore();
+}
+
 /** A shape between its two corners. */
 export function drawShape(ctx: Ctx, stroke: Pick<Stroke, "shape" | "filled" | "color">, points: readonly StrokePoint[]) {
   const a = points[0];
@@ -115,7 +173,8 @@ export function drawStroke(ctx: Ctx, stroke: Stroke, picture: { width: number; h
     return;
   }
   const points = stroke.points ?? [];
-  if (stroke.tool === "shape") drawShape(ctx, stroke, points);
+  if (stroke.tool === "text") drawText(ctx, stroke);
+  else if (stroke.tool === "shape") drawShape(ctx, stroke, points);
   else drawLine(ctx, stroke, points);
 }
 

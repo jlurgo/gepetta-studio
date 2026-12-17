@@ -1,3 +1,4 @@
+import { textBox } from "../render/strokes";
 import {
   type CellIndex,
   type FilmState,
@@ -880,7 +881,9 @@ function drawPickedStrokes(ctx: CanvasRenderingContext2D, film: FilmState, px: n
   for (const s of picked.strokes) {
     const pts = s.points;
     ctx.beginPath();
-    if (pts?.length) {
+    const letters = s.tool === "text" ? textBox(s) : null;
+    if (letters) ctx.rect(letters.x, letters.y, letters.width, letters.height);
+    else if (pts?.length) {
       if (s.tool === "shape" && s.shape !== "line") {
         const [a, b] = [pts[0]!, pts[pts.length - 1]!];
         if (s.shape === "box") ctx.rect(Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.abs(b[0] - a[0]), Math.abs(b[1] - a[1]));
