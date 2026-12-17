@@ -1,10 +1,6 @@
-import { type Clip, type ClipId, type Edge, clipEnd, cutOps, joinOps, neighbor, newId, sequenceRun } from "@gepetta/core";
-import { create } from "zustand";
+import { type Clip, type Edge, clipEnd, cutOps, joinOps, neighbor, newId, sequenceRun } from "@gepetta/core";
 import { useEditor } from "./editor";
 import { useLayers } from "./layers";
-
-/** Two sequences left touching by a move: whether to join them is asked in the timeline. */
-export const useJoinAsk = create<{ ask: { clip: ClipId; side: Edge } | null }>(() => ({ ask: null }));
 
 /** Whether the clip's sequence can be cut at a cell (inside it, not at an end). */
 export function canCutAt(clip: Clip, track: string, cell: number): boolean {
@@ -44,15 +40,6 @@ function pick(run: Clip[]) {
   useEditor.getState().setSelection(run.map((c) => c.id));
   if (first.seq && !first.sound) useLayers.getState().showSequence(first.seq);
   else useLayers.getState().showClip(first.track);
-}
-
-/** After a sequence was moved: if it now touches another, asks whether to join them. */
-export function askToJoin(id: ClipId) {
-  const film = useEditor.getState().film;
-  const clip = film?.clips[id];
-  if (!film || !clip) return;
-  const side = (["start", "end"] as const).find((s) => neighbor(film, clip, s));
-  useJoinAsk.setState({ ask: side ? { clip: id, side } : null });
 }
 
 // App state lives here: a hot update would start an empty copy beside the old one.

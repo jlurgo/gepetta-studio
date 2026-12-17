@@ -1,6 +1,6 @@
 import { type CellIndex, type Clip, type ClipId, type Edge, CURVE_RANGE, type CurvePoint, type CurveVar, curvePoints, removePointOps, setPointOps, withPoint, clipAt, soundRate, soundTime, sequenceRun, slipOps, slipRoom, stretchOps, stretchRoom, trackClips, trimOps, trimRoom, type GroupId, type Op, PEAKS_PER_SECOND, type TimelineRow, type Track, type TrackId, cellGain, cellIndex, groupTracks, groupWithin, timelineRows, clipEnd, composeTransforms, columnsContain, fadeAt, extendColumns, playedCell, stackAt, toggleColumns } from "@gepetta/core";
 import { CURVE_LABELS, curveClip, useCurve } from "../state/curve";
-import { askToJoin, cutAtCursor, joinWith, useJoinAsk } from "../state/sequences";
+import { cutAtCursor, joinWith } from "../state/sequences";
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { type CellItem, CellCanvas } from "./CellCanvas";
 import { addTrack, extendFilm, resizeDrum, moveClips, moveColumns, setCellImage, spanCells } from "../state/actions";
@@ -351,7 +351,6 @@ export function Timeline() {
   const scrub = useSound((s) => s.scrub);
   const soundView = useSound((s) => s.view);
   const pickAt = useRef<{ track: string; cell: number } | null>(null);
-  const joinAsk = useJoinAsk((s) => s.ask);
   // The curve being worked on, over its sequence: its places, and the values its height stands for.
   const curveShown = useCurve((s) => s.shown);
   const curve = useMemo(() => {
@@ -715,7 +714,6 @@ export function Timeline() {
   };
 
   function onPointerDown(e: React.PointerEvent) {
-    if (useJoinAsk.getState().ask) useJoinAsk.setState({ ask: null });
     if (e.button !== 0) return;
     // A click lets picked cells go, as in a text.
     useEditor.getState().setSpan(null);
@@ -1000,8 +998,6 @@ export function Timeline() {
         return { id, track: to, start: wrap(c.start + g.dx) };
       });
       if (moves.every((m) => m.start >= 0)) moveClips(moves);
-      // A sequence left touching another: they can be one.
-      if (g.whole) askToJoin(g.id);
     } else if (g.kind === "move" && g.whole) {
       // A click on a sequence's bar: the sequence stays picked.
     } else if (g.kind === "slip") {
@@ -1209,23 +1205,6 @@ export function Timeline() {
 
   return (
     <div className="timeline-wrap">
-      {joinAsk && film.clips[joinAsk.clip] && (
-        <div className="tl-ask">
-          <span>Quedaron pegadas. ¿Unirlas en una sola secuencia?</span>
-          <button
-            className="btn small primary"
-            onClick={() => {
-              joinWith(film.clips[joinAsk.clip]!, joinAsk.side);
-              useJoinAsk.setState({ ask: null });
-            }}
-          >
-            Unir
-          </button>
-          <button className="btn small ghost" onClick={() => useJoinAsk.setState({ ask: null })}>
-            No
-          </button>
-        </div>
-      )}
       {picking && pickIndex >= 0 && <PickingBar index={pickIndex} rig={rigs[pickIndex]!} color={pickColor} />}
       {micPickIndex >= 0 && <MicPickingBar index={micPickIndex} mic={mics[micPickIndex]!} color={pickColor} />}
       <div className={`timeline${anyPicking ? " picking" : ""}${loop ? " drum" : ""}`} style={{ ["--thumb-aspect" as string]: aspect, ...(anyPicking && { ["--rig" as string]: pickColor }) }}>
