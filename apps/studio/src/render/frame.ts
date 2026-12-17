@@ -1,4 +1,4 @@
-import { type Look, type Mask, type MediaRef, type Stroke, type Transform2D, compositeOf, cropRect, effectsFilter, lookBox } from "@gepetta/core";
+import { type Effect, levelsOf, type Look, type Mask, type MediaRef, type Stroke, type Transform2D, compositeOf, cropRect, effectsFilter, lookBox } from "@gepetta/core";
 
 export interface Size {
   width: number;
@@ -44,6 +44,40 @@ export function pictureMatrix(item: Omit<Drawable, "opacity">, film: Size, real:
     .scale(box.width / real.width, box.height / real.height);
 }
 
+const SVG = "http://www.w3.org/2000/svg";
+let levelDefs: SVGDefsElement | null = null;
+
+/** Puts in the page the SVG filters the levels among some effects need (see effectsFilter). */
+function ensureLevels(effects: Effect[]) {
+  for (const levels of levelsOf(effects)) {
+    if (document.getElementById(levels.id)) continue;
+    if (!levelDefs) {
+      const svg = document.createElementNS(SVG, "svg");
+      svg.setAttribute("width", "0");
+      svg.setAttribute("height", "0");
+      svg.style.position = "absolute";
+      levelDefs = svg.appendChild(document.createElementNS(SVG, "defs"));
+      document.body.appendChild(svg);
+    }
+    const filter = document.createElementNS(SVG, "filter");
+    filter.id = levels.id;
+    filter.setAttribute("color-interpolation-filters", "sRGB");
+    // First black and white where they go (what is past them is cut), then the middle tones.
+    const steps: Record<string, string>[] = [
+      { type: "linear", slope: String(1 / (levels.white - levels.black)), intercept: String(-levels.black / (levels.white - levels.black)) },
+      { type: "gamma", amplitude: "1", exponent: String(levels.gamma), offset: "0" },
+    ];
+    for (const step of steps) {
+      const transfer = filter.appendChild(document.createElementNS(SVG, "feComponentTransfer"));
+      for (const channel of ["feFuncR", "feFuncG", "feFuncB"]) {
+        const fn = transfer.appendChild(document.createElementNS(SVG, channel));
+        for (const [k, v] of Object.entries(step)) fn.setAttribute(k, v);
+      }
+    }
+    levelDefs.appendChild(filter);
+  }
+}
+
 /**
  * Draws pictures bottom to top in film coordinates. Each is cropped and fitted
  * to the film as its look says (inside it by default), then moved, rotated,
@@ -68,7 +102,10 @@ export function drawStack(
     ctx.save();
     ctx.globalAlpha = alpha * item.opacity;
     if (look?.blend) ctx.globalCompositeOperation = compositeOf(look.blend);
-    if (look?.effects) ctx.filter = effectsFilter(look.effects);
+    if (look?.effects) {
+      ensureLevels(look.effects);
+      ctx.filter = effectsFilter(look.effects);
+    }
     ctx.transform(...matrixArgs(pictureMatrix(item, film, real)));
     const plate = look?.mask?.plate ? lookup({ media: look.mask.plate.media, opacity: 1, transform: item.transform }) : undefined;
     const src = look?.mask ? masked(img, real, look.mask, plate) : img;

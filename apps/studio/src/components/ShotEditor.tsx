@@ -12,15 +12,19 @@ export const BLENDS: Record<BlendMode, string> = {
   difference: "Diferencia",
 };
 
-const EFFECTS: { kind: Effect["kind"]; label: string }[] = [
+export const EFFECTS: { kind: Effect["kind"]; label: string; min?: number; max?: number; title?: string }[] = [
   { kind: "brightness", label: "Brillo" },
   { kind: "contrast", label: "Contraste" },
   { kind: "saturation", label: "Saturación" },
+  // The levels.
+  { kind: "blacks", label: "Negros", min: 0, max: 90, title: "Niveles: cuánto de lo oscuro pasa a ser negro" },
+  { kind: "gamma", label: "Medios tonos", title: "Niveles: aclara u oscurece los tonos medios, sin mover el negro ni el blanco" },
+  { kind: "whites", label: "Blancos", min: 0, max: 90, title: "Niveles: cuánto de lo claro pasa a ser blanco" },
 ];
 
 
 
-function Slider({
+export function Slider({
   label,
   value,
   min,
@@ -158,7 +162,7 @@ export function ShotEditor({
 
       <h4>Efectos</h4>
       {EFFECTS.map((e) => (
-        <Slider key={e.kind} label={e.label} value={effect(e.kind) * 100} min={-100} max={100} onChange={(v) => setEffect(e.kind, v)} />
+        <Slider key={e.kind} label={e.label} value={effect(e.kind) * 100} min={e.min ?? -100} max={e.max ?? 100} onChange={(v) => setEffect(e.kind, v)} />
       ))}
 
       <button

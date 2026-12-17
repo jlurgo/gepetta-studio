@@ -1,3 +1,6 @@
+import { EFFECTS, Slider } from "./ShotEditor";
+import { useRef as useStepRef } from "react";
+import type { Effect as TrackEffect, Track as EffectsTrack } from "@gepetta/core";
 import { type Clip, type ClipPatch, IDENTITY_TRANSFORM, PHOTO_TRACK, type Track, clipAt, newId, setSequenceOps } from "@gepetta/core";
 import { useEffect, useRef, useState } from "react";
 import { useEditor } from "../state/editor";
@@ -106,6 +109,8 @@ function Details({ track }: { track: Track }) {
           Restablecer posición
         </button>
       </div>}
+
+      {track.kind !== "sound" && <TrackEffects track={track} />}
 
       {track.id !== PHOTO_TRACK && (
         <button
@@ -473,6 +478,33 @@ export function DetailPanel() {
           Tocá una celda o el nombre de un track en la línea de tiempo para ver sus ajustes. Con «+ Track» agregás una capa vacía, una imagen fija o un video para rotoscopia.
         </p>
       )}
+    </div>
+  );
+}
+
+/** Color adjustments for every picture of a track at once (each picture keeps its own, under these). */
+function TrackEffects({ track }: { track: EffectsTrack }) {
+  // A slider dragged is one step of the history: its changes go on the step the first one made.
+  const step = useStepRef<{ kind: string; id: string | null; at: number } | null>(null);
+  const amount = (kind: TrackEffect["kind"]) => track.effects?.find((e) => e.kind === kind)?.amount ?? 0;
+  const set = (kind: TrackEffect["kind"], pct: number) => {
+    const effects = (track.effects ?? []).filter((e) => e.kind !== kind);
+    if (pct) effects.push({ kind, amount: pct / 100 });
+    const now = Date.now();
+    const going = step.current && step.current.kind === kind && now - step.current.at < 1500 ? step.current.id : null;
+    const id = useEditor.getState().commit([{ type: "track.update", trackId: track.id, patch: { effects: effects.length ? effects : undefined } }], "Color de todo el track", going ? { amend: going } : undefined);
+    step.current = { kind, id, at: now };
+  };
+  return (
+    <div className="control">
+      <span>Color de todo el track</span>
+      <p className="hint">Se suma a los ajustes de cada imagen.</p>
+      {EFFECTS.map((e) => (
+        <Slider key={e.kind} label={e.label} value={amount(e.kind) * 100} min={e.min ?? -100} max={e.max ?? 100} onChange={(v) => set(e.kind, v)} />
+      ))}
+      <button className="btn small" disabled={!track.effects?.length} onClick={() => useEditor.getState().commit([{ type: "track.update", trackId: track.id, patch: { effects: undefined } }], "Color de todo el track")}>
+        Restablecer el color
+      </button>
     </div>
   );
 }

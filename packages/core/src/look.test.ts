@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cropRect, effectsFilter, isPlainLook, lookBox } from "./look";
+import { cropRect, effectsFilter, isPlainLook, levelsOf, lookBox } from "./look";
 
 const film = { width: 1920, height: 1080 };
 
@@ -34,5 +34,15 @@ describe("effects", () => {
   it("knows a look that changes nothing", () => {
     expect(isPlainLook({ fit: "contain", effects: [{ kind: "saturation", amount: 0 }] })).toBe(true);
     expect(isPlainLook({ flipX: true })).toBe(false);
+  });
+});
+
+describe("levels", () => {
+  it("are an SVG filter by its id, one for each set of them", () => {
+    expect(levelsOf([{ kind: "brightness", amount: 0.5 }])).toEqual([]);
+    const [own, track] = levelsOf([{ kind: "blacks", amount: 0.25 }, { kind: "whites", amount: 0.25 }, { kind: "blacks", amount: 0.1 }]);
+    expect(own).toMatchObject({ black: 0.25, white: 0.75, gamma: 1 });
+    expect(track).toMatchObject({ black: 0.1, white: 1 });
+    expect(effectsFilter([{ kind: "contrast", amount: 0.5 }, { kind: "gamma", amount: 1 }])).toBe(`contrast(150%) url(#${levelsOf([{ kind: "gamma", amount: 1 }])[0]!.id})`);
   });
 });

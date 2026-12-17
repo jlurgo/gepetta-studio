@@ -103,7 +103,8 @@ export function stackAt(film: FilmState, cell: number, options: StackOptions = {
       media: clip.media,
       opacity: track.opacity * clip.opacity * fadeAt(clip, cell),
       transform: composeTransforms(track.transform, clip.transform),
-      ...(clip.look && { look: clip.look }),
+      // The track's color adjustments go on every picture of it, after the picture's own.
+      ...(track.effects?.length ? { look: { ...clip.look, effects: [...(clip.look?.effects ?? []), ...track.effects] } } : clip.look && { look: clip.look }),
       ...(clip.strokes?.length && { strokes: clip.strokes }),
       trackId: track.id,
       clipId: clip.id,

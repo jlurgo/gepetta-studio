@@ -41,9 +41,14 @@ export const IDENTITY_TRANSFORM: Transform2D = { x: 0, y: 0, rotation: 0, scale:
 /** How a picture mixes with what is under it (canvas composite modes). */
 export type BlendMode = "normal" | "multiply" | "screen" | "overlay" | "darken" | "lighten" | "difference";
 
-/** An adjustment of the picture's colors; `amount` goes from -1 to 1 (0 changes nothing). */
+/**
+ * An adjustment of the picture's colors; `amount` goes from -1 to 1 (0 changes
+ * nothing). The levels: "blacks" (0 to 1: how much of the dark end becomes
+ * black), "whites" (0 to 1: how much of the light end becomes white) and
+ * "gamma" (the middle tones, lighter or darker, black and white staying).
+ */
 export interface Effect {
-  kind: "brightness" | "contrast" | "saturation";
+  kind: "brightness" | "contrast" | "saturation" | "blacks" | "whites" | "gamma";
   amount: number;
 }
 
@@ -230,6 +235,8 @@ export interface Track {
   opacity: number;
   /** Applied to every clip of the track, on top of each clip's own transform. */
   transform: Transform2D;
+  /** Color adjustments for every picture of the track, on top of each one's own. */
+  effects?: Effect[];
   /** false = reference only (e.g. a video to rotoscope): seen while animating, left out of exports. */
   exported: boolean;
   /** What its cells hold: pictures (absent) or sound (slices of a sound file, see Clip.sound). */
