@@ -25,8 +25,16 @@ export interface VideoExportOptions {
   quality: VideoQuality;
   /** Only these tracks (e.g. one track on its own); all exported tracks when missing. */
   tracks?: TrackId[];
+  /** Only the film's cells from `from` to `to` (both in, counted from 0); all of it when missing. */
+  range?: { from: number; to: number };
   /** The picture players and file browsers show for the file; none when missing. */
   cover?: Cover;
+}
+
+/** The cells that go out, in order: the film's (there and back, in a ping-pong), or only the ones in a range. */
+export function rangeCells(film: FilmState, range?: { from: number; to: number }): number[] {
+  const cells = exportedCells(film);
+  return range ? cells.filter((c) => c >= range.from && c <= range.to) : cells;
 }
 
 /** A cell of the film as it is exported, or a picture from outside it. */
@@ -94,7 +102,7 @@ export async function exportVideo(
   const { fps } = film.settings;
   output.addVideoTrack(source, { frameRate: fps });
   // The sound tracks, mixed (a track exported on its own goes without them, unless it is one).
-  const cells = exportedCells(film);
+  const cells = rangeCells(film, opts.range);
   const sound = await mixSound(filmId, film, cells, opts.tracks);
   let audio: AudioBufferSource | null = null;
   if (sound) {

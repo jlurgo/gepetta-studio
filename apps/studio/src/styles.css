@@ -3621,3 +3621,19 @@ input[type="range"] {
 .curve-picker {
   margin: 8px 0;
 }
+
+.export-range {
+  align-items: end;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.export-range label {
+  display: grid;
+  gap: 4px;
+  font-size: 12px;
+}
+
+.export-range input {
+  width: 90px;
+}

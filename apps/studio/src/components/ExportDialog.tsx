@@ -1,6 +1,6 @@
 import { type FilmState, exportedCells, newId } from "@gepetta/core";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { type Cover, type VideoExportOptions, type VideoFormat, type VideoQuality, canExport, drawCover, exportVideo } from "../export/video";
+import { type Cover, type VideoExportOptions, type VideoFormat, type VideoQuality, canExport, drawCover, exportVideo, rangeCells } from "../export/video";
 import { saveBlob } from "../storage";
 import { runTask, useBusy } from "../state/busy";
 import { useEditor } from "../state/editor";
@@ -14,6 +14,15 @@ const HEIGHTS = [
   { id: "720", label: "HD (720 p)" },
   { id: "480", label: "Liviano (480 p)" },
 ];
+
+/** The cells picked in the timeline: its picked columns, pictures or cells, or else the cursor's. */
+function pickedCells(): { from: number; to: number } {
+  const { film, selection, columns, cursor } = useEditor.getState();
+  const clips = selection.map((id) => film?.clips[id]).filter((c) => !!c);
+  if (columns?.length) return { from: Math.min(...columns.map((c) => c.start)), to: Math.max(...columns.map((c) => c.end)) - 1 };
+  if (clips.length) return { from: Math.min(...clips.map((c) => c.start)), to: Math.max(...clips.map((c) => c.start + c.length)) - 1 };
+  return { from: cursor.cell, to: cursor.cell };
+}
 
 /** Name of a saved file from its path (desktop) or name (browser). */
 function baseName(saved: string): string {
@@ -69,6 +78,18 @@ export function ExportDialog({ onClose, past }: { onClose(): void; past?: { film
     [coverKind, coverCell, coverImage, film.length],
   );
 
+  // Part of the film only: from one cell to another (shown from 1, as in the timeline).
+  const [whole, setWhole] = useState(true);
+  const [from, setFrom] = useState(1);
+  const [to, setTo] = useState(Math.max(1, film.length));
+  const range = useMemo(() => {
+    if (whole || film.length === 0) return undefined;
+    const a = Math.max(1, Math.min(film.length, Math.round(from) || 1));
+    const b = Math.max(a, Math.min(film.length, Math.round(to) || film.length));
+    return { from: a - 1, to: b - 1 };
+  }, [whole, from, to, film.length]);
+  const count = rangeCells(film, range).length;
+
   // Publishing (current film only).
   const next = nextVersions(releases);
   const [publish, setPublish] = useState(false);
@@ -92,7 +113,7 @@ export function ExportDialog({ onClose, past }: { onClose(): void; past?: { film
 
   /** Exports and saves one file; returns what was saved, or null if cancelled. */
   async function exportOne(name: string, label: string, tracks?: string[]) {
-    const blob = await runTask(label, exportedCells(film).length, (progress) => exportVideo(filmId, film, { ...opts, tracks, cover }, progress));
+    const blob = await runTask(label, count, (progress) => exportVideo(filmId, film, { ...opts, tracks, cover, range }, progress));
     if (!blob) return null;
     const saved = await saveBlob(blob, `${name}.${format}`);
     if (saved) useBusy.getState().notify(`Video guardado: ${saved}`);
@@ -156,6 +177,36 @@ export function ExportDialog({ onClose, past }: { onClose(): void; past?: { film
         </select>
       </label>
       <label className="control">
+        <span>Qué parte</span>
+        <select value={whole ? "all" : "range"} onChange={(e) => setWhole(e.target.value === "all")}>
+          <option value="all">Toda la película</option>
+          <option value="range">De un cuadro a otro</option>
+        </select>
+      </label>
+      {!whole && (
+        <div className="row export-range">
+          <label>
+            Desde el cuadro
+            <input type="number" min={1} max={film.length} value={from} onChange={(e) => setFrom(Number(e.target.value))} />
+          </label>
+          <label>
+            hasta el cuadro
+            <input type="number" min={1} max={film.length} value={to} onChange={(e) => setTo(Number(e.target.value))} />
+          </label>
+          <button
+            className="btn small"
+            title="Los cuadros elegidos en la línea de tiempo (o el del cursor)"
+            onClick={() => {
+              const picked = pickedCells();
+              setFrom(picked.from + 1);
+              setTo(picked.to + 1);
+            }}
+          >
+            Usar lo elegido
+          </button>
+        </div>
+      )}
+      <label className="control">
         <span>Formato</span>
         <select value={format} onChange={(e) => setFormat(e.target.value as VideoFormat)}>
           <option value="mp4">MP4 (H.264) — compatible con todo</option>
@@ -181,7 +232,7 @@ export function ExportDialog({ onClose, past }: { onClose(): void; past?: { film
         </select>
       </label>
       <p className="hint">
-        {opts.width}×{opts.height} · {film.settings.fps} cuadros/s · {(exportedCells(film).length / film.settings.fps).toFixed(1)} s · {exportedCells(film).length} cuadros{film.settings.pingpong ? " (ida y vuelta)" : ""}
+        {opts.width}×{opts.height} · {film.settings.fps} cuadros/s · {(count / film.settings.fps).toFixed(1)} s · {count} cuadros{film.settings.pingpong ? " (ida y vuelta)" : ""}
       </p>
 
       <label className="control">
