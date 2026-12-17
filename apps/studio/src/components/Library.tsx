@@ -1,3 +1,4 @@
+import { VersionButton } from "./About";
 import { DEFAULT_FPS, createHistory, newId } from "@gepetta/core";
 import { useEffect, useState } from "react";
 import { thumbUrl } from "../media/cache";
@@ -96,6 +97,7 @@ export function Library() {
         <h1>
           <img className="logo" src="./logo.png" alt="" />
           Gepetta <span>Studio</span>
+          <VersionButton />
         </h1>
         <button className="btn primary big" onClick={() => setCreating(true)}>
           <Icon name="plus" /> Nueva película

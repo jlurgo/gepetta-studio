@@ -64,5 +64,9 @@ contextBridge.exposeInMainWorld("gepetta", {
     pending: () => ipcRenderer.invoke("update:pending"),
     install: () => ipcRenderer.invoke("update:install"),
     onReady: (cb: (version: string) => void) => subscribe("update:ready", cb),
+    info: () => ipcRenderer.invoke("update:info"),
+    check: () => ipcRenderer.invoke("update:check"),
+    onProgress: (cb: (percent: number) => void) => subscribe("update:progress", cb),
+    onFailed: (cb: () => void) => subscribe("update:failed", cb),
   },
 });

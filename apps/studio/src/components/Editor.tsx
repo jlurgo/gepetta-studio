@@ -1,3 +1,4 @@
+import { VersionButton } from "./About";
 import { Splitter } from "./Splitter";
 import { usePanels } from "../state/panels";
 import { currentSettings, hasSettings, usePaint } from "../state/paint";
@@ -219,6 +220,7 @@ function TopBar({
         <Icon name="back" />
       </button>
       <img className="topbar-logo" src="./logo.png" alt="Gepetta Studio" />
+      <VersionButton />
       <input
         className="film-name"
         value={name}

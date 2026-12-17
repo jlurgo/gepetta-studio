@@ -3785,3 +3785,31 @@ input[type="range"] {
   border: 1px solid var(--accent);
   border-radius: 6px;
 }
+
+/* The app's version: a click opens the "about" window, with the updates. */
+.version-btn {
+  padding: 2px 7px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: transparent;
+  color: var(--text);
+  font-size: 11px;
+  font-weight: 400;
+  opacity: 0.7;
+  cursor: pointer;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+
+.version-btn:hover {
+  opacity: 1;
+  border-color: var(--accent);
+}
+
+.library-header h1 .version-btn {
+  margin-left: 10px;
+}
+
+.about-version {
+  font-size: 16px;
+}

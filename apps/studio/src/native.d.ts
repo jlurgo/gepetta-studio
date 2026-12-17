@@ -138,6 +138,13 @@ export interface GepettaNative {
     /** Closes the app, installs the downloaded version and opens it again. */
     install(): Promise<void>; // update:install
     onReady(cb: (version: string) => void): () => void; // event update:ready
+    /** This app's version, and whether it updates itself (installed on Windows). Missing before the app restarts after an update. */
+    info?(): Promise<{ version: string; can: boolean }>; // update:info
+    /** Looks for a newer version now; one found starts downloading (see onProgress, onReady). */
+    check?(): Promise<{ state: "unsupported" | "latest" | "downloading" | "ready" | "error"; version?: string; message?: string }>; // update:check
+    onProgress?(cb: (percent: number) => void): () => void; // event update:progress
+    /** The download of a newer version failed. */
+    onFailed?(cb: () => void): () => void; // event update:failed
   };
 }
 
