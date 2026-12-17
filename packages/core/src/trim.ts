@@ -132,3 +132,75 @@ export function trimOps(film: FilmState, clip: Clip, edge: Edge, by: number): Op
     { type: "seq.stash", seq: key, stash: head.length || tail.length ? { head, tail } : null },
   ];
 }
+
+/** Pieces one after another; two of the same picture next to each other are one. */
+function joined(pieces: Clip[]): Clip[] {
+  const out: Clip[] = [];
+  for (const p of pieces) {
+    const last = out.at(-1);
+    if (last?.id === p.id) last.length += p.length;
+    else out.push({ ...p });
+  }
+  return out;
+}
+
+/** `count` cells of the pieces from the `from`-th on (a piece across an end: the part inside). */
+function cut(pieces: Clip[], from: number, count: number): Clip[] {
+  const out: Clip[] = [];
+  let at = 0;
+  for (const p of pieces) {
+    const a = Math.max(from, at);
+    const b = Math.min(from + count, at + p.length);
+    if (b > a) out.push({ ...p, length: b - a });
+    at += p.length;
+  }
+  return out;
+}
+
+/**
+ * How far what a trimmed sequence shows can be slid under its edges, in cells
+ * (positive: to the right, what was hidden before its start comes in).
+ */
+export function slipRoom(film: FilmState, clip: Clip): { min: number; max: number } {
+  if (clip.sound) {
+    const { fps } = film.settings;
+    const after = Math.max(0, Math.ceil((clip.sound.ref.duration - clip.sound.from) * fps - 1e-6) - clip.length);
+    return { min: -after, max: Math.floor(clip.sound.from * fps + 1e-6) };
+  }
+  const stash = film.stash?.[sequenceKey(clip)];
+  return { min: -cellsOf(stash?.tail ?? []), max: cellsOf(stash?.head ?? []) };
+}
+
+/**
+ * Slides what the clip's sequence shows `by` cells under its edges, which
+ * stay where they are: what goes out on one side is kept out of sight, what
+ * was hidden on the other comes in.
+ */
+export function slipOps(film: FilmState, clip: Clip, by: number): Op[] {
+  const room = slipRoom(film, clip);
+  by = Math.max(room.min, Math.min(room.max, Math.round(by)));
+  if (!by) return [];
+  if (clip.sound) {
+    const from = Math.max(0, clip.sound.from - by / film.settings.fps);
+    return [{ type: "clip.update", id: clip.id, patch: { sound: { ...clip.sound, from } } }];
+  }
+  const key = sequenceKey(clip);
+  const before = sequenceRun(film, clip);
+  const stash = film.stash?.[key] ?? { head: [], tail: [] };
+  const all = joined([...stash.head, ...before, ...stash.tail]);
+  const shown = cellsOf(before);
+  const from = cellsOf(stash.head) - by;
+  const head = cut(all, 0, from);
+  const tail = cut(all, from + shown, Infinity);
+  let at = before[0]!.start;
+  const run = cut(all, from, shown).map((c) => {
+    const placed = { ...c, track: clip.track, start: at };
+    at += c.length;
+    return placed;
+  });
+  return [
+    { type: "clip.remove", ids: before.map((c) => c.id) },
+    { type: "clip.place", clips: run, label: "Mover dentro del recorte" },
+    { type: "seq.stash", seq: key, stash: head.length || tail.length ? { head, tail } : null },
+  ];
+}

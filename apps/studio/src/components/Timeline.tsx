@@ -1,4 +1,4 @@
-import { type CellIndex, type Clip, type ClipId, type Edge, clipAt, sequenceRun, trackClips, trimOps, trimRoom, type GroupId, type Op, PEAKS_PER_SECOND, type TimelineRow, type Track, type TrackId, cellGain, cellIndex, groupTracks, groupWithin, timelineRows, clipEnd, composeTransforms, columnsContain, fadeAt, extendColumns, playedCell, stackAt, toggleColumns } from "@gepetta/core";
+import { type CellIndex, type Clip, type ClipId, type Edge, clipAt, sequenceRun, slipOps, slipRoom, trackClips, trimOps, trimRoom, type GroupId, type Op, PEAKS_PER_SECOND, type TimelineRow, type Track, type TrackId, cellGain, cellIndex, groupTracks, groupWithin, timelineRows, clipEnd, composeTransforms, columnsContain, fadeAt, extendColumns, playedCell, stackAt, toggleColumns } from "@gepetta/core";
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { type CellItem, CellCanvas } from "./CellCanvas";
 import { addTrack, extendFilm, resizeDrum, moveClips, moveColumns, setCellImage, spanCells } from "../state/actions";
@@ -267,6 +267,8 @@ type Gesture =
   | { kind: "resize"; x0: number; id: ClipId; length0: number; dx: number; edge: Edge }
   /** An edge of a sequence, taken from its bar: it is trimmed (what is past the edge is kept, out of sight). */
   | { kind: "trim"; x0: number; id: ClipId; edge: Edge; dx: number }
+  /** A trimmed sequence, picked whole and taken by its pictures: what it shows slides under its edges. */
+  | { kind: "slip"; x0: number; id: ClipId; dx: number }
   | { kind: "band"; x0: number; y0: number; x1: number; y1: number; add: boolean; base: ClipId[] }
   | { kind: "columns"; x0: number; dx: number; moved: boolean }
   /** A loop film: turning the drum (dragging the ruler), or its length (dragging the mark where the drum ends). */
@@ -772,6 +774,15 @@ export function Timeline() {
         setGesture({ kind: "move", x0: p.x, y0: p.y, id, ids, moved: false, dx: 0, dy: 0, whole: true });
         return;
       }
+      // A sequence picked whole and trimmed: dragging its pictures slides what it shows under its edges.
+      const whole = selected.has(id) && (clip.seq ? shownSeq === clip.seq : !!clip.sound);
+      if (whole && !(e.shiftKey || e.metaKey || e.ctrlKey)) {
+        const room = slipRoom(film!, clip);
+        if (room.min || room.max) {
+          setGesture({ kind: "slip", x0: p.x, id, dx: 0 });
+          return;
+        }
+      }
       // A sound is a run of cells: a click picks the cell, ⇧ the cells up to it; a double click (or ⌘/Ctrl) the whole sound.
       if (clip.sound && !(e.metaKey || e.ctrlKey) && !selected.has(id)) {
         const { cursor: at, moveTo } = useEditor.getState();
@@ -863,6 +874,12 @@ export function Timeline() {
       // From the start: no further back than the first cell, and a cell of it stays.
       if (gesture.edge === "start" && clip) dx = Math.max(-clip.start, Math.min(gesture.length0 - 1, dx));
       if (dx !== gesture.dx) setGesture({ ...gesture, dx });
+    } else if (gesture.kind === "slip") {
+      const clip = film!.clips[gesture.id];
+      if (!clip) return;
+      const room = slipRoom(film!, clip);
+      const dx = Math.max(room.min, Math.min(room.max, Math.round((p.x - gesture.x0) / cw)));
+      if (dx !== gesture.dx) setGesture({ ...gesture, dx });
     } else if (gesture.kind === "trim") {
       const clip = film!.clips[gesture.id];
       if (!clip) return;
@@ -933,6 +950,19 @@ export function Timeline() {
       if (moves.every((m) => m.start >= 0)) moveClips(moves);
     } else if (g.kind === "move" && g.whole) {
       // A click on a sequence's bar: the sequence stays picked.
+    } else if (g.kind === "slip") {
+      const clip = film!.clips[g.id];
+      const ops = clip && g.dx ? slipOps(film!, clip, g.dx) : [];
+      if (ops.length) {
+        const placed = ops.flatMap((op) => (op.type === "clip.place" ? op.clips.map((c) => c.id) : []));
+        useEditor.getState().commit(ops, "Mover dentro del recorte", { selection: placed.length ? placed : [clip!.id] });
+        if (clip!.seq) useLayers.getState().showSequence(clip!.seq);
+      } else if (clip && Math.abs(p.x - g.x0) <= 4) {
+        // A click: that picture alone (a sound: that cell of it), as on a sequence not picked.
+        useEditor.getState().setSelection(clip.sound ? [] : [g.id]);
+        useEditor.getState().moveTo(Math.max(clip.start, Math.min(p.cell, clipEnd(clip) - 1)), clip.track);
+        useLayers.getState().showCell(clip.track);
+      }
     } else if (g.kind === "trim") {
       const clip = film!.clips[g.id];
       const ops = clip && g.dx ? trimOps(film!, clip, g.edge, g.dx) : [];
@@ -1389,6 +1419,19 @@ export function Timeline() {
                 const start = run[0]!.start + (gesture.edge === "start" ? gesture.dx : 0);
                 const end = clipEnd(run.at(-1)!) + (gesture.edge === "end" ? gesture.dx : 0);
                 return <div key={`trim${l}`} className="tl-trim-ghost" style={{ left: start * cw + lapX(l), width: (end - start) * cw, top: topOf(run[0]!.track), height: TRACK_H }} />;
+              })}
+
+            {/* What a trimmed sequence shows, being slid under its edges: by how many cells. */}
+            {gesture?.kind === "slip" &&
+              film.clips[gesture.id] &&
+              laps.map((l) => {
+                const run = sequenceRun(film, film.clips[gesture.id]!);
+                const start = run[0]!.start;
+                return (
+                  <div key={`slip${l}`} className="tl-trim-ghost slip" style={{ left: start * cw + lapX(l), width: (clipEnd(run.at(-1)!) - start) * cw, top: topOf(run[0]!.track), height: TRACK_H }}>
+                    <span>{gesture.dx > 0 ? `→ ${gesture.dx}` : gesture.dx < 0 ? `← ${-gesture.dx}` : "↔"}</span>
+                  </div>
+                );
               })}
 
             {columns &&

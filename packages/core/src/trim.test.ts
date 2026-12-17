@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { type Clip, type FilmState, IDENTITY_TRANSFORM, PHOTO_TRACK, emptyFilm, trackClips } from "./model";
 import { applyOp } from "./ops";
-import { sequenceRun, trimOps, trimRoom } from "./trim";
+import { sequenceRun, slipOps, slipRoom, trimOps, trimRoom } from "./trim";
 
 const media = { original: "w", proxy: "w", thumb: "w", width: 10, height: 10 };
 const ref = { original: "snd", peaks: "pk", duration: 2 };
@@ -98,5 +98,37 @@ describe("trimming a sound", () => {
     expect(trimRoom(f, f.clips.snd!, "end")).toEqual({ min: -11, max: 6 });
     expect(trim(f, "snd", "end", 99).clips.snd!.length).toBe(18);
     expect(trim(f, "snd", "end", -3).clips.snd!.length).toBe(9);
+  });
+});
+
+describe("sliding what a trimmed sequence shows", () => {
+  const slip = (f: FilmState, id: string, by: number) => slipOps(f, f.clips[id]!, by).reduce(applyOp, f);
+  it("brings in what was hidden on one side and hides as much on the other, the edges staying", () => {
+    // a a b c c c, trimmed to its two middle cells: [a b].
+    let f = trim(trim(film(), "a", "end", -3), "a", "start", 1);
+    expect(row(f)).toBe("a@3x1 b@4x1 z@12x1");
+    expect(slipRoom(f, f.clips.a!)).toEqual({ min: -3, max: 1 });
+    f = slip(f, "a", -2);
+    expect(row(f)).toBe("c@3x2 z@12x1");
+    expect(f.stash?.q?.head.map((c) => `${c.id}x${c.length}`)).toEqual(["ax2", "bx1"]);
+    expect(f.stash?.q?.tail.map((c) => `${c.id}x${c.length}`)).toEqual(["cx1"]);
+    f = slip(f, "c", 99);
+    expect(row(f)).toBe("a@3x2 z@12x1");
+    // Untrimmed again, it is as it was (two cells later: its start was trimmed by one, and slid one more).
+    f = trim(f, "a", "end", 99);
+    expect(row(f)).toBe("a@3x2 b@5x1 c@6x3 z@12x1");
+  });
+  it("does nothing to a sequence that is whole", () => {
+    const f = film();
+    expect(slipOps(f, f.clips.a!, 2)).toEqual([]);
+  });
+  it("makes a sound start earlier or later in itself, within the sound", () => {
+    const f = film();
+    // 0.5 s in (6 cells before), 12 cells of the 18 left.
+    expect(slipRoom(f, f.clips.snd!)).toEqual({ min: -6, max: 6 });
+    expect(slip(f, "snd", 3).clips.snd!.sound!.from).toBeCloseTo(0.25);
+    expect(slip(f, "snd", -99).clips.snd!.sound!.from).toBeCloseTo(1);
+    expect(slip(f, "snd", 99).clips.snd!.sound!.from).toBeCloseTo(0);
+    expect(slip(f, "snd", 3).clips.snd!.start).toBe(4);
   });
 });
