@@ -1,6 +1,6 @@
 import { type CellIndex, type Clip, type ClipId, type Edge, CURVE_RANGE, type CurvePoint, type CurveVar, curvePoints, removePointOps, setPointOps, withPoint, clipAt, soundRate, soundTime, sequenceRun, slipOps, slipRoom, stretchOps, stretchRoom, trackClips, trimOps, trimRoom, type GroupId, type Op, PEAKS_PER_SECOND, type TimelineRow, type Track, type TrackId, cellGain, cellIndex, groupTracks, groupWithin, timelineRows, clipEnd, composeTransforms, columnsContain, fadeAt, extendColumns, playedCell, stackAt, toggleColumns } from "@gepetta/core";
 import { CURVE_LABELS, curveClip, useCurve } from "../state/curve";
-import { askToJoin, joinWith, useJoinAsk } from "../state/sequences";
+import { askToJoin, cutAtCursor, joinWith, useJoinAsk } from "../state/sequences";
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { type CellItem, CellCanvas } from "./CellCanvas";
 import { addTrack, extendFilm, resizeDrum, moveClips, moveColumns, setCellImage, spanCells } from "../state/actions";
@@ -1473,7 +1473,49 @@ export function Timeline() {
                     last.whole[1] = !!ends?.last;
                   } else bars.push({ key: c.id, first: c, start: c.start, end: clipEnd(c), whole: [!!ends?.first, !!ends?.last] });
                 }
-                return bars.map((b) => {
+                const stop = { onPointerDown: (e: React.PointerEvent) => e.stopPropagation(), onPointerUp: (e: React.PointerEvent) => e.stopPropagation(), onDoubleClick: (e: React.MouseEvent) => e.stopPropagation() };
+                const marks: React.ReactNode[] = [];
+                bars.forEach((b, i) => {
+                  // Where two sequences touch: a button on the joint makes them one.
+                  const next = bars[i + 1];
+                  if (next && next.start === b.end && b.whole[1] && next.whole[0] && !!next.first.sound === !!b.first.sound && !gesture) {
+                    marks.push(
+                      <button
+                        key={`join:${lap}:${b.key}`}
+                        className="tl-seq-btn join"
+                        style={{ left: b.end * cw + lapX(lap), top: topOf(t.id) + TRACK_H - 4 }}
+                        title="Unir estas dos secuencias en una"
+                        {...stop}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          joinWith(b.first, "end");
+                        }}
+                      >
+                        ⛓
+                      </button>,
+                    );
+                  }
+                  // The cursor inside a sequence: scissors there cut it in two.
+                  const at = wrap(cursor.cell);
+                  if (cursor.track === t.id && at > b.start && at < b.end && !gesture) {
+                    marks.push(
+                      <button
+                        key={`cut:${lap}:${b.key}`}
+                        className="tl-seq-btn cut"
+                        style={{ left: at * cw + lapX(lap), top: topOf(t.id) + TRACK_H - 4 }}
+                        title={`Cortar la secuencia acá, antes de la celda ${at + 1}`}
+                        {...stop}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          cutAtCursor(b.first);
+                        }}
+                      >
+                        ✂
+                      </button>,
+                    );
+                  }
+                });
+                return [...marks, ...bars.map((b) => {
                   const c = b.first;
                   const moving = shift(c, lap);
                   const shown = c.seq ? shownSeq === c.seq : selected.has(c.id);
@@ -1493,7 +1535,7 @@ export function Timeline() {
                       {roomy && b.whole[1] && <span className="tl-stretch end" data-stretch="end" style={{ bottom: TRACK_H - 16 }} title="Comprimir o expandir desde el final" />}
                     </div>
                   );
-                });
+                })];
               }),
             )}
 

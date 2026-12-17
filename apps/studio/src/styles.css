@@ -3820,7 +3820,7 @@ input[type="range"] {
   z-index: 6;
   margin: 0;
   border: none;
-  outline: 1px dashed var(--accent);
+  outline: none;
   background: transparent;
   color: transparent;
   caret-color: #fff;
@@ -3834,4 +3834,29 @@ input[type="range"] {
 
 .text-on-stage::selection {
   background: color-mix(in srgb, var(--accent) 45%, transparent);
+}
+
+/* On a sequence's bar: the scissors at the cursor (cut in two there), and the link where two sequences touch (join them). */
+.tl-seq-btn {
+  position: absolute;
+  z-index: 9;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  margin: -10px 0 0 -10px;
+  padding: 0;
+  border: 1.5px solid #000;
+  border-radius: 50%;
+  background: #fff;
+  color: #000;
+  font-size: 11px;
+  line-height: 1;
+  cursor: pointer;
+  box-shadow: 0 1px 4px rgb(0 0 0 / 0.5);
+}
+
+.tl-seq-btn:hover {
+  background: var(--accent);
+  transform: scale(1.15);
 }
