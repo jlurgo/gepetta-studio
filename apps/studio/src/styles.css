@@ -2956,14 +2956,54 @@ input[type="range"] {
   left: -1px;
   right: -2px;
   bottom: 0;
-  height: 3px;
-  opacity: 0.75;
+  height: 7px;
+  opacity: 0.8;
+  cursor: grab;
+}
+
+.tl-seq:hover,
+.tl-seq.shown {
+  height: 9px;
+  opacity: 1;
+}
+
+/* The ends of a sequence's bar: dragging one trims the sequence. */
+.tl-trim {
+  position: absolute;
+  bottom: 0;
+  width: 8px;
+  height: 15px;
+  background: #fff;
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 0.55);
+  cursor: ew-resize;
+}
+
+.tl-trim.start {
+  left: -1px;
+  border-radius: 0 4px 0 0;
+}
+
+.tl-trim.end {
+  right: -2px;
+  border-radius: 4px 0 0 0;
+}
+
+.tl-trim:hover {
+  background: var(--accent);
+}
+
+.tl-trim-ghost {
+  position: absolute;
+  z-index: 6;
+  border: 2px solid var(--accent);
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--accent) 15%, transparent);
   pointer-events: none;
 }
 
-.tl-seq.shown {
-  height: 5px;
-  opacity: 1;
+.tl-edge.start {
+  left: 0;
+  right: auto;
 }
 
 .seq-dot {

@@ -1,4 +1,4 @@
-import { type CellIndex, type Clip, type ClipId, type GroupId, type Op, PEAKS_PER_SECOND, type TimelineRow, type Track, type TrackId, cellGain, cellIndex, groupTracks, groupWithin, timelineRows, clipEnd, composeTransforms, columnsContain, fadeAt, extendColumns, playedCell, stackAt, toggleColumns } from "@gepetta/core";
+import { type CellIndex, type Clip, type ClipId, type Edge, clipAt, sequenceRun, trackClips, trimOps, trimRoom, type GroupId, type Op, PEAKS_PER_SECOND, type TimelineRow, type Track, type TrackId, cellGain, cellIndex, groupTracks, groupWithin, timelineRows, clipEnd, composeTransforms, columnsContain, fadeAt, extendColumns, playedCell, stackAt, toggleColumns } from "@gepetta/core";
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { type CellItem, CellCanvas } from "./CellCanvas";
 import { addTrack, extendFilm, resizeDrum, moveClips, moveColumns, setCellImage, spanCells } from "../state/actions";
@@ -263,8 +263,10 @@ function SoundStrip({ filmId, clip, from, count, cw, fps }: { filmId: string; cl
 }
 
 type Gesture =
-  | { kind: "move"; x0: number; y0: number; id: ClipId; ids: ClipId[]; moved: boolean; dx: number; dy: number }
-  | { kind: "resize"; x0: number; id: ClipId; length0: number; dx: number }
+  | { kind: "move"; x0: number; y0: number; id: ClipId; ids: ClipId[]; moved: boolean; dx: number; dy: number; whole?: boolean }
+  | { kind: "resize"; x0: number; id: ClipId; length0: number; dx: number; edge: Edge }
+  /** An edge of a sequence, taken from its bar: it is trimmed (what is past the edge is kept, out of sight). */
+  | { kind: "trim"; x0: number; id: ClipId; edge: Edge; dx: number }
   | { kind: "band"; x0: number; y0: number; x1: number; y1: number; add: boolean; base: ClipId[] }
   | { kind: "columns"; x0: number; dx: number; moved: boolean }
   /** A loop film: turning the drum (dragging the ruler), or its length (dragging the mark where the drum ends). */
@@ -343,6 +345,21 @@ export function Timeline() {
   const soundView = useSound((s) => s.view);
   const pickAt = useRef<{ track: string; cell: number } | null>(null);
   const index: CellIndex = useMemo(() => (film ? cellIndex(film) : new Map()), [film]);
+  // Where each sequence starts and ends in its track (its pictures follow each other).
+  const runEnds = useMemo(() => {
+    const ends = new Map<ClipId, { first: boolean; last: boolean }>();
+    for (const t of film?.tracks ?? []) {
+      const row = trackClips(film!, t.id);
+      row.forEach((c, i) => {
+        if (!c.seq) return;
+        const before = row[i - 1];
+        const after = row[i + 1];
+        ends.set(c.id, { first: !(before?.seq === c.seq && clipEnd(before) === c.start), last: !(after?.seq === c.seq && after.start === clipEnd(c)) });
+      });
+    }
+    return ends;
+  }, [film]);
+
 
   useLayoutEffect(() => {
     const el = scroller.current;
@@ -739,8 +756,20 @@ export function Timeline() {
     capturePointer(e);
     if (id) {
       const clip = film!.clips[id]!;
-      if ((e.target as HTMLElement).dataset.edge) {
-        setGesture({ kind: "resize", x0: p.x, id, length0: clip.length, dx: 0 });
+      const part = (e.target as HTMLElement).dataset;
+      if (part.trim) {
+        pickSequence(clip);
+        setGesture({ kind: "trim", x0: p.x, id, edge: part.trim as Edge, dx: 0 });
+        return;
+      }
+      if (part.edge) {
+        setGesture({ kind: "resize", x0: p.x, id, length0: clip.length, dx: 0, edge: part.edge as Edge });
+        return;
+      }
+      if (part.seq) {
+        // The sequence's bar: the whole sequence, to see it in the details and to drag it.
+        const ids = pickSequence(clip);
+        setGesture({ kind: "move", x0: p.x, y0: p.y, id, ids, moved: false, dx: 0, dy: 0, whole: true });
         return;
       }
       // A sound is a run of cells: a click picks the cell, ⇧ the cells up to it; a double click (or ⌘/Ctrl) the whole sound.
@@ -775,6 +804,16 @@ export function Timeline() {
     }
     lastDown.current = null;
     setGesture({ kind: "band", x0: p.x, y0: p.y, x1: p.x, y1: p.y, add: e.shiftKey || e.metaKey || e.ctrlKey, base: selection });
+  }
+
+  /** Picks the whole sequence a clip is part of (a sound is one by itself) and shows its details. */
+  function pickSequence(clip: Clip): ClipId[] {
+    const ids = sequenceRun(film!, clip).map((c) => c.id);
+    useEditor.getState().setSpan(null);
+    useEditor.getState().setSelection(ids);
+    if (clip.seq) useLayers.getState().showSequence(clip.seq);
+    else useLayers.getState().showClip(clip.track);
+    return ids;
   }
 
   function onPointerMove(e: React.PointerEvent) {
@@ -819,7 +858,16 @@ export function Timeline() {
       const moved = gesture.moved || Math.abs(p.x - gesture.x0) + Math.abs(p.y - gesture.y0) > 4;
       if (dx !== gesture.dx || dy !== gesture.dy || moved !== gesture.moved) setGesture({ ...gesture, dx, dy, moved });
     } else if (gesture.kind === "resize") {
-      const dx = Math.round((p.x - gesture.x0) / cw);
+      const clip = film!.clips[gesture.id];
+      let dx = Math.round((p.x - gesture.x0) / cw);
+      // From the start: no further back than the first cell, and a cell of it stays.
+      if (gesture.edge === "start" && clip) dx = Math.max(-clip.start, Math.min(gesture.length0 - 1, dx));
+      if (dx !== gesture.dx) setGesture({ ...gesture, dx });
+    } else if (gesture.kind === "trim") {
+      const clip = film!.clips[gesture.id];
+      if (!clip) return;
+      const room = trimRoom(film!, clip, gesture.edge);
+      const dx = Math.max(room.min, Math.min(room.max, Math.round((p.x - gesture.x0) / cw)));
       if (dx !== gesture.dx) setGesture({ ...gesture, dx });
     } else if (gesture.kind === "columns") {
       const dx = Math.round((p.x - gesture.x0) / cw);
@@ -883,6 +931,25 @@ export function Timeline() {
         return { id, track: to, start: wrap(c.start + g.dx) };
       });
       if (moves.every((m) => m.start >= 0)) moveClips(moves);
+    } else if (g.kind === "move" && g.whole) {
+      // A click on a sequence's bar: the sequence stays picked.
+    } else if (g.kind === "trim") {
+      const clip = film!.clips[g.id];
+      const ops = clip && g.dx ? trimOps(film!, clip, g.edge, g.dx) : [];
+      if (ops.length) {
+        // The sequence stays picked (its pictures are put again: some come back, some go).
+        const placed = ops.flatMap((op) => (op.type === "clip.place" ? op.clips.map((c) => c.id) : []));
+        useEditor.getState().commit(ops, clip!.sound ? "Recortar sonido" : "Recortar secuencia", { selection: placed.length ? placed : [clip!.id] });
+        if (clip!.seq) useLayers.getState().showSequence(clip!.seq);
+      }
+    } else if (g.kind === "resize" && g.edge === "start") {
+      const clip = film!.clips[g.id];
+      if (clip && g.dx) {
+        // The picture stays as long as it is shown from the other side: it starts earlier or later.
+        const update: Op = { type: "clip.update", id: g.id, patch: { length: g.length0 - g.dx } };
+        const move: Op = { type: "clip.move", moves: [{ id: g.id, track: clip.track, start: clip.start + g.dx }] };
+        useEditor.getState().commit(g.dx > 0 ? [update, move] : [move, update], "Cambiar el comienzo de la imagen");
+      }
     } else if (g.kind === "move" && !g.moved && !(e.shiftKey || e.metaKey || e.ctrlKey) && e.detail < 2) {
       // A plain click on a picture of a group picks just that one.
       useEditor.getState().setSelection([g.id]);
@@ -913,7 +980,8 @@ export function Timeline() {
 
   function onDoubleClick(e: React.MouseEvent) {
     const p = at(e);
-    const hit = (e.target as HTMLElement).closest<HTMLElement>("[data-clip]")?.dataset.clip;
+    // By the cell, not by what is under the pointer: the timeline holds the pointer since it went down.
+    const hit = p.track ? clipAt(film!, p.track.id, p.cell)?.id : undefined;
     if (hit && film!.clips[hit]?.sound) {
       // The whole sound (to move it, or to see and change all of it).
       useEditor.getState().setSpan(null);
@@ -1236,13 +1304,17 @@ export function Timeline() {
               tracks.map((t) =>
               visibleClips(t, lap).map((c) => {
                 const moving = shift(c, lap);
-                const length = gesture?.kind === "resize" && gesture.id === c.id ? Math.max(1, gesture.length0 + gesture.dx) : c.length;
+                const resizing = gesture?.kind === "resize" && gesture.id === c.id ? gesture : null;
+                const fromStart = resizing?.edge === "start" ? resizing.dx : 0;
+                const length = resizing ? Math.max(1, resizing.length0 + (fromStart ? -fromStart : resizing.dx)) : c.length;
+                const ends = runEnds.get(c.id);
+                const roomy = c.length * cw >= 22;
                 return (
                   <div
                     key={`${lap}:${c.id}`}
                     data-clip={c.id}
                     className={`tl-clip${selected.has(c.id) ? " selected" : ""}${moving ? " moving" : ""}${c.visible ? "" : " off"}`}
-                    style={{ left: (moving?.left ?? c.start * cw + lapX(lap)) + 1, top: moving?.top ?? topOf(t.id), width: length * cw - 2, height: TRACK_H }}
+                    style={{ left: (moving?.left ?? (c.start + fromStart) * cw + lapX(lap)) + 1, top: moving?.top ?? topOf(t.id), width: length * cw - 2, height: TRACK_H }}
                     title={`${c.name} · celdas ${c.start + 1}–${c.start + c.length}`}
                   >
                     {c.sound
@@ -1258,19 +1330,44 @@ export function Timeline() {
                     {c.sound && cw * length >= 60 && <span className="tl-sound-name">{c.name}</span>}
                     {!c.sound && length > 1 && cw * length >= 40 && <span className="tl-len">×{length}</span>}
                     {/* Pictures of one sequence: a bar of its color under them, joined from one to the next. */}
-                    {c.seq && (
+                    {/* A sound's edges trim it; a picture's make it last more or less. */}
+                    {c.sound ? (
+                      <>
+                        <span className="tl-edge start" data-trim="start" title="Recortar el comienzo" />
+                        <span className="tl-edge" data-trim="end" title="Recortar el final" />
+                      </>
+                    ) : (
+                      <>
+                        <span className="tl-edge start" data-edge="start" />
+                        <span className="tl-edge" data-edge="end" />
+                      </>
+                    )}
+                    {/* A sequence (pictures made together, or a sound): a bar of its color to take it whole, joined from one picture to the next. */}
+                    {(c.seq || c.sound) && (
                       <span
-                        className={`tl-seq${shownSeq === c.seq ? " shown" : ""}`}
-                        style={{ background: sequenceColor(c.seq) }}
-                        title="Parte de una secuencia"
+                        className={`tl-seq${(c.seq ? shownSeq === c.seq : selected.has(c.id)) ? " shown" : ""}`}
+                        data-seq="1"
+                        style={{ background: sequenceColor(c.seq ?? c.id) }}
+                        title="Secuencia: un clic la elige entera, arrastrando se mueve"
                       />
                     )}
-                    <span className="tl-edge" data-edge="1" />
+                    {c.seq && roomy && ends?.first && <span className="tl-trim start" data-trim="start" title="Recortar el comienzo de la secuencia" />}
+                    {c.seq && roomy && ends?.last && <span className="tl-trim end" data-trim="end" title="Recortar el final de la secuencia" />}
                   </div>
                 );
               }),
               ),
             )}
+
+            {/* A sequence being trimmed: where it will start and end. */}
+            {gesture?.kind === "trim" &&
+              film.clips[gesture.id] &&
+              laps.map((l) => {
+                const run = sequenceRun(film, film.clips[gesture.id]!);
+                const start = run[0]!.start + (gesture.edge === "start" ? gesture.dx : 0);
+                const end = clipEnd(run.at(-1)!) + (gesture.edge === "end" ? gesture.dx : 0);
+                return <div key={`trim${l}`} className="tl-trim-ghost" style={{ left: start * cw + lapX(l), width: (end - start) * cw, top: topOf(run[0]!.track), height: TRACK_H }} />;
+              })}
 
             {columns &&
               laps.map((l) =>
