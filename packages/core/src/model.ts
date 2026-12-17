@@ -113,6 +113,8 @@ export interface Clip {
    * drawing), changed together from the sequence's details.
    */
   seq?: string;
+  /** What of it is a control point of its sequence's curves (see CurveVar): held, while the pictures between two follow. */
+  keys?: string[];
   /**
    * A sound clip (in a sound track): its cells are slices of the sound one
    * after another, each 1/fps seconds long; the first starts `from` seconds
@@ -141,6 +143,8 @@ export interface SoundSlice {
   gains?: number[];
   /** The speaker of each of the clip's cells: -1 left, 1 right (cells past the end: 0, the middle). */
   pans?: number[];
+  /** The cells (from its first) that are control points of its volume's and its speaker's curves. */
+  keys?: { gains?: number[]; pans?: number[] };
   /** How fast it plays: 2 = twice as fast (and higher, as a record sped up); absent = as it is. */
   rate?: number;
 }
@@ -179,6 +183,9 @@ export function clipFrom(clip: Clip, by: number, fps: number): Clip {
   for (const what of Object.keys(CELL_VALUES) as CellValues[]) {
     const values = clip.sound[what];
     if (values) sound[what] = by > 0 ? values.slice(by) : [...new Array<number>(-by).fill(CELL_VALUES[what]), ...values];
+    // Control points stay on their cells.
+    const keys = clip.sound.keys?.[what];
+    if (keys) sound.keys = { ...sound.keys, [what]: keys.map((k) => k - by).filter((k) => k >= 0) };
   }
   return { ...clip, sound };
 }

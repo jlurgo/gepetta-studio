@@ -15,5 +15,6 @@ export * from "./look";
 export * from "./columns";
 export * from "./sequences";
 export * from "./trim";
+export * from "./curves";
 export * from "./mask";
 export * from "./toys";
