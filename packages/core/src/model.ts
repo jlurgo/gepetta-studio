@@ -265,6 +265,8 @@ export interface FilmState {
   clips: Record<ClipId, Clip>;
   /** Groups of tracks (films before groups have none). */
   groups?: Record<GroupId, Group>;
+  /** What trimmed sequences keep out of sight, by sequence (see Stash). */
+  stash?: Record<string, import("./trim").Stash>;
   /** Cells in the film; grows to fit clips, and can be extended by hand. */
   length: number;
 }

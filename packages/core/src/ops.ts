@@ -1,5 +1,6 @@
 import { groupAtPlace, groupTracks, pruneGroups } from "./groups";
 import type { Clip, ClipId, FilmState, Group, GroupId, Stroke, Track, TrackId } from "./model";
+import type { Stash } from "./trim";
 import { CELL_VALUES, type CellValues, PHOTO_TRACK, clipEnd, clipFrom } from "./model";
 
 /**
@@ -22,6 +23,8 @@ export type Op =
   /** Moves clips to new cells and tracks, together. */
   | { type: "clip.move"; moves: { id: ClipId; track: TrackId; start: number }[] }
   | { type: "clip.update"; id: ClipId; patch: ClipPatch }
+  /** What a trimmed sequence keeps out of sight (see Stash); null: nothing. */
+  | { type: "seq.stash"; seq: string; stash: Stash | null }
   /** Strokes of a drawing tool on a picture: added on top, changed, or removed. */
   | { type: "stroke.add"; clip: ClipId; stroke: Stroke; label?: string }
   | { type: "stroke.update"; clip: ClipId; id: string; patch: StrokePatch }
@@ -225,6 +228,10 @@ export function applyOp(film: FilmState, op: Op): FilmState {
       // A longer clip overwrites the cells it grows into.
       return op.patch.length !== undefined ? place(film, [clip]) : { ...film, clips: { ...film.clips, [clip.id]: clip } };
     }
+    case "seq.stash": {
+      const { [op.seq]: _, ...rest } = film.stash ?? {};
+      return { ...film, stash: op.stash ? { ...rest, [op.seq]: op.stash } : rest };
+    }
     case "stroke.add": {
       const clip = requireClip(film, op.clip);
       if (clip.strokes?.some((s) => s.id === op.stroke.id)) throw new OpError("El trazo ya existe");
@@ -397,6 +404,8 @@ export function describeOp(op: Op): string {
       return op.moves.length === 1 ? "Mover imagen" : `Mover ${op.moves.length} imágenes`;
     case "clip.update":
       return describePatch(op.patch, "la imagen");
+    case "seq.stash":
+      return "Recortar secuencia";
     case "stroke.add":
       return op.label ?? "Trazo";
     case "stroke.update": {
