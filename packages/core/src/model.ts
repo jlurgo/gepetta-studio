@@ -141,6 +141,18 @@ export interface SoundSlice {
   gains?: number[];
   /** The speaker of each of the clip's cells: -1 left, 1 right (cells past the end: 0, the middle). */
   pans?: number[];
+  /** How fast it plays: 2 = twice as fast (and higher, as a record sped up); absent = as it is. */
+  rate?: number;
+}
+
+/** How fast a sound clip plays (see SoundSlice.rate). */
+export function soundRate(clip: Pick<Clip, "sound">): number {
+  return clip.sound?.rate ?? 1;
+}
+
+/** Seconds into its sound where a cell of a sound clip starts. */
+export function soundTime(clip: Clip, cell: number, fps: number): number {
+  return (clip.sound?.from ?? 0) + ((cell - clip.start) * soundRate(clip)) / fps;
 }
 
 /** What each cell of a sound clip has of its own (see SoundSlice), and its value when it has none. */
@@ -163,7 +175,7 @@ export function cellGain(clip: Clip, cell: number): number {
  */
 export function clipFrom(clip: Clip, by: number, fps: number): Clip {
   if (!clip.sound || !by) return clip;
-  const sound = { ...clip.sound, from: clip.sound.from + by / fps };
+  const sound = { ...clip.sound, from: clip.sound.from + (by * soundRate(clip)) / fps };
   for (const what of Object.keys(CELL_VALUES) as CellValues[]) {
     const values = clip.sound[what];
     if (values) sound[what] = by > 0 ? values.slice(by) : [...new Array<number>(-by).fill(CELL_VALUES[what]), ...values];

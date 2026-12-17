@@ -3536,3 +3536,31 @@ input[type="range"] {
   font-weight: 700;
   white-space: nowrap;
 }
+
+/* The top corners of a sequence: dragging one squeezes or stretches all of it. */
+.tl-stretch {
+  position: absolute;
+  width: 10px;
+  height: 14px;
+  background: var(--accent);
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 0.55);
+  cursor: col-resize;
+}
+
+.tl-stretch.start {
+  left: 0;
+  clip-path: polygon(0 0, 100% 0, 0 100%);
+}
+
+.tl-stretch.end {
+  right: 0;
+  clip-path: polygon(0 0, 100% 0, 100% 100%);
+}
+
+.tl-stretch:hover {
+  background: #fff;
+}
+
+.tl-trim-ghost.stretch {
+  border-style: dashed;
+}

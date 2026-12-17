@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { type Clip, type FilmState, IDENTITY_TRANSFORM, PHOTO_TRACK, emptyFilm, trackClips } from "./model";
 import { applyOp } from "./ops";
-import { sequenceRun, slipOps, slipRoom, trimOps, trimRoom } from "./trim";
+import { sequenceRun, slipOps, slipRoom, stretchOps, stretchRoom, trimOps, trimRoom } from "./trim";
 
 const media = { original: "w", proxy: "w", thumb: "w", width: 10, height: 10 };
 const ref = { original: "snd", peaks: "pk", duration: 2 };
@@ -130,5 +130,48 @@ describe("sliding what a trimmed sequence shows", () => {
     expect(slip(f, "snd", -99).clips.snd!.sound!.from).toBeCloseTo(1);
     expect(slip(f, "snd", 99).clips.snd!.sound!.from).toBeCloseTo(0);
     expect(slip(f, "snd", 3).clips.snd!.start).toBe(4);
+  });
+});
+
+describe("squeezing and stretching a sequence", () => {
+  const stretch = (f: FilmState, id: string, edge: "start" | "end", by: number) => stretchOps(f, f.clips[id]!, edge, by).reduce(applyOp, f);
+  it("shares the cells alike among its pictures", () => {
+    // a a b c c c (6 cells, 3 pictures) from cell 2.
+    expect(row(stretch(film(), "a", "end", 3))).toBe("a@2x3 b@5x3 c@8x3 z@12x1");
+    expect(row(stretch(film(), "a", "end", -3))).toBe("a@2x1 b@3x1 c@4x1 z@12x1");
+    expect(row(stretch(film(), "a", "start", -2))).toBe("a@0x2 b@2x3 c@5x3 z@12x1");
+  });
+  it("leaves pictures out with fewer cells than pictures, and brings them back", () => {
+    let f = stretch(film(), "a", "end", -4);
+    expect(row(f)).toBe("b@2x1 c@3x1 z@12x1");
+    expect(f.stash?.q?.skipped?.map((s) => `${s.clip.id} after ${s.after}`)).toEqual(["a after null"]);
+    f = stretch(f, "b", "end", 1);
+    expect(row(f)).toBe("a@2x1 b@3x1 c@4x1 z@12x1");
+    expect(f.stash?.q).toBeUndefined();
+  });
+  it("stays within its neighbors, and keeps a cell", () => {
+    const f = film();
+    expect(stretchRoom(f, f.clips.a!, "end")).toEqual({ min: -5, max: 4 });
+    expect(stretchRoom(f, f.clips.a!, "start")).toEqual({ min: -2, max: 5 });
+    expect(row(stretch(f, "a", "end", 99))).toBe("a@2x3 b@5x3 c@8x4 z@12x1");
+  });
+  it("makes a sound play faster or slower, all of it in the cells it is left with", () => {
+    const f = film();
+    const half = stretch(f, "snd", "end", -6).clips.snd!;
+    expect([half.start, half.length, half.sound!.rate]).toEqual([4, 6, 2]);
+    const slow = stretch(f, "snd", "start", -4).clips.snd!;
+    expect([slow.start, slow.length]).toEqual([0, 16]);
+    expect(slow.sound!.rate).toBeCloseTo(0.75);
+    // Back to its length: as it was.
+    expect(stretch(stretch(f, "snd", "end", -6), "snd", "end", 6).clips.snd!.sound!.rate).toBeUndefined();
+    // No faster than 4 times: 12 cells never fewer than 3.
+    expect(stretchRoom(f, f.clips.snd!, "end").min).toBe(-9);
+  });
+  it("trims a faster sound by its own cells", () => {
+    // Twice as fast: its 6 cells are 1 s of sound; 0.5 s before and 0.5 s after are 3 cells each.
+    const f = stretch(film(), "snd", "end", -6);
+    expect(trimRoom(f, f.clips.snd!, "end").max).toBe(3);
+    expect(trimRoom(f, f.clips.snd!, "start").min).toBe(-3);
+    expect(trim(f, "snd", "start", 1).clips.snd!.sound!.from).toBeCloseTo(0.5 + 2 / 12);
   });
 });

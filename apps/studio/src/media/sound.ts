@@ -1,4 +1,4 @@
-import { type AssetId, type FilmState, type MediaRef, PEAKS_PER_SECOND, type SoundRef, type SoundRun, cellGain, cellValue, clipEnd } from "@gepetta/core";
+import { type AssetId, type FilmState, type MediaRef, PEAKS_PER_SECOND, type SoundRef, type SoundRun, cellGain, cellValue, clipEnd, soundRate, soundTime } from "@gepetta/core";
 import { create } from "zustand";
 import { storage } from "../storage";
 import { storeBlob } from "./ingest";
@@ -140,13 +140,16 @@ export interface Voice {
  */
 export function playRun(ctx: BaseAudioContext, out: AudioNode, buffer: AudioBuffer, run: SoundRun, fps: number, when: number, volume: number): Voice | null {
   const sound = run.clip.sound!;
-  const offset = sound.from + (run.cell - run.clip.start) / fps;
+  // Faster or slower than it is (and so higher or lower): each cell takes that much more or less of it.
+  const rate = soundRate(run.clip);
+  const offset = soundTime(run.clip, run.cell, fps);
   const length = Math.min(run.count, clipEnd(run.clip) - run.cell) / fps;
   const start = Math.max(when, ctx.currentTime);
   const skip = start - when;
-  if (offset + skip >= buffer.duration || skip >= length) return null;
+  if (offset + skip * rate >= buffer.duration || skip >= length) return null;
   const src = ctx.createBufferSource();
   src.buffer = buffer;
+  src.playbackRate.value = rate;
   const gain = ctx.createGain();
   const end = when + length;
   const cells = Math.max(1, Math.round(length * fps));
@@ -179,7 +182,7 @@ export function playRun(ctx: BaseAudioContext, out: AudioNode, buffer: AudioBuff
     }
     gain.connect(panner).connect(out);
   } else gain.connect(out);
-  src.start(start, offset + skip, length - skip);
+  src.start(start, offset + skip * rate, (length - skip) * rate);
   let stopped = false;
   return {
     stop(at) {

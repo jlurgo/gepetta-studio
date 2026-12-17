@@ -1,4 +1,4 @@
-import { type CellValues, type FilmState, clipAt } from "@gepetta/core";
+import { type CellValues, type FilmState, clipAt, soundRate, soundTime } from "@gepetta/core";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { soundBuffer, soundBufferNow } from "../media/sound";
 import { sampleSpectrum, spectrumImage, spectrumNow, useSpectra } from "../media/spectrum";
@@ -58,9 +58,9 @@ function draw(canvas: HTMLCanvasElement, filmId: string, film: FilmState, r: Sou
       const clip = clipAt(film, r.track, r.start + i);
       const s = clip?.sound && spectrumNow(filmId, clip.sound.ref);
       if (!clip?.sound || !s) continue;
-      const t0 = clip.sound.from + (r.start + i - clip.start) / fps;
+      const t0 = soundTime(clip, r.start + i, fps);
       const x = Math.round(i * cw * dpr);
-      sampleSpectrum(levels, canvas.width, x, Math.max(1, Math.round((i + 1) * cw * dpr) - x), s, t0, t0 + 1 / fps, Math.min(1, volume(r.start + i)));
+      sampleSpectrum(levels, canvas.width, x, Math.max(1, Math.round((i + 1) * cw * dpr) - x), s, t0, t0 + soundRate(clip) / fps, Math.min(1, volume(r.start + i)));
     }
     ctx.putImageData(spectrumImage(levels, canvas.width), 0, 0);
   }
@@ -77,12 +77,13 @@ function draw(canvas: HTMLCanvasElement, filmId: string, film: FilmState, r: Sou
       if (!clip?.sound || !buffer) continue;
       const data = buffer.getChannelData(0);
       const v = volume(cell);
-      const t0 = clip.sound.from + (cell - clip.start) / fps;
+      const t0 = soundTime(clip, cell, fps);
       const x0 = Math.round(i * cw);
       const x1 = Math.round((i + 1) * cw);
       for (let x = x0; x < x1; x++) {
-        const a = Math.floor((t0 + ((x - x0) / (x1 - x0)) / fps) * buffer.sampleRate);
-        const b = Math.max(a + 1, Math.floor((t0 + ((x + 1 - x0) / (x1 - x0)) / fps) * buffer.sampleRate));
+        const cell = soundRate(clip) / fps;
+        const a = Math.floor((t0 + ((x - x0) / (x1 - x0)) * cell) * buffer.sampleRate);
+        const b = Math.max(a + 1, Math.floor((t0 + ((x + 1 - x0) / (x1 - x0)) * cell) * buffer.sampleRate));
         let lo = 0;
         let hi = 0;
         for (let k = Math.max(0, a); k < Math.min(b, data.length); k++) {

@@ -1,4 +1,4 @@
-import { type Clip, clipAt, clipEnd, trackVolume } from "@gepetta/core";
+import { type Clip, clipAt, clipEnd, soundRate, trackVolume } from "@gepetta/core";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { makeBus } from "../media/mixer";
 import { audio, playRun, soundBuffer } from "../media/sound";
@@ -40,7 +40,7 @@ function ClipSpectrum({ filmId, clip, fps }: { filmId: string; clip: Clip; fps: 
     if (!spectrum) return;
     const levels = new Uint8Array(canvas.width * canvas.height);
     const t0 = clip.sound.from;
-    sampleSpectrum(levels, canvas.width, 0, canvas.width, spectrum, t0, t0 + clip.length / fps);
+    sampleSpectrum(levels, canvas.width, 0, canvas.width, spectrum, t0, t0 + (clip.length * soundRate(clip)) / fps);
     ctx.putImageData(spectrumImage(levels, canvas.width), 0, 0);
     // Where each cell starts, when they are not too close together.
     const cw = canvas.width / clip.length;
@@ -80,7 +80,7 @@ export function SoundDetails({ clip: picked }: { clip: Clip | null }) {
   const fps = film.settings.fps;
   const { ref, from } = clip.sound;
   const commit = useEditor.getState().commit;
-  const rest = Math.max(1, Math.ceil((ref.duration - from) * fps - 1e-6));
+  const rest = Math.max(1, Math.ceil(((ref.duration - from) * fps) / soundRate(clip) - 1e-6));
   return (
     <div className="layer-details">
       <label className="control">
