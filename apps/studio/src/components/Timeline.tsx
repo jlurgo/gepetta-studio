@@ -1307,8 +1307,6 @@ export function Timeline() {
                 const resizing = gesture?.kind === "resize" && gesture.id === c.id ? gesture : null;
                 const fromStart = resizing?.edge === "start" ? resizing.dx : 0;
                 const length = resizing ? Math.max(1, resizing.length0 + (fromStart ? -fromStart : resizing.dx)) : c.length;
-                const ends = runEnds.get(c.id);
-                const roomy = c.length * cw >= 22;
                 return (
                   <div
                     key={`${lap}:${c.id}`}
@@ -1342,21 +1340,45 @@ export function Timeline() {
                         <span className="tl-edge" data-edge="end" />
                       </>
                     )}
-                    {/* A sequence (pictures made together, or a sound): a bar of its color to take it whole, joined from one picture to the next. */}
-                    {(c.seq || c.sound) && (
-                      <span
-                        className={`tl-seq${(c.seq ? shownSeq === c.seq : selected.has(c.id)) ? " shown" : ""}`}
-                        data-seq="1"
-                        style={{ background: sequenceColor(c.seq ?? c.id) }}
-                        title="Secuencia: un clic la elige entera, arrastrando se mueve"
-                      />
-                    )}
-                    {c.seq && roomy && ends?.first && <span className="tl-trim start" data-trim="start" title="Recortar el comienzo de la secuencia" />}
-                    {c.seq && roomy && ends?.last && <span className="tl-trim end" data-trim="end" title="Recortar el final de la secuencia" />}
                   </div>
                 );
               }),
               ),
+            )}
+
+            {/* A sequence (pictures made together, or a sound): one bar of its color under all of it, to take it whole; its ends trim it. */}
+            {laps.map((lap) =>
+              tracks.map((t) => {
+                const bars: { key: string; first: Clip; start: number; end: number; whole: [boolean, boolean] }[] = [];
+                for (const c of visibleClips(t, lap)) {
+                  if (!c.seq && !c.sound) continue;
+                  const ends = c.seq ? runEnds.get(c.id) : { first: true, last: true };
+                  const last = bars.at(-1);
+                  if (last && c.seq && last.first.seq === c.seq && last.end === c.start && !ends?.first) {
+                    last.end = clipEnd(c);
+                    last.whole[1] = !!ends?.last;
+                  } else bars.push({ key: c.id, first: c, start: c.start, end: clipEnd(c), whole: [!!ends?.first, !!ends?.last] });
+                }
+                return bars.map((b) => {
+                  const c = b.first;
+                  const moving = shift(c, lap);
+                  const shown = c.seq ? shownSeq === c.seq : selected.has(c.id);
+                  const roomy = (b.end - b.start) * cw >= 22;
+                  return (
+                    <div
+                      key={`bar:${lap}:${b.key}`}
+                      className={`tl-seq${shown ? " shown" : ""}${moving ? " moving" : ""}`}
+                      data-clip={c.id}
+                      data-seq="1"
+                      style={{ left: (moving?.left ?? b.start * cw + lapX(lap)) + 1, width: (b.end - b.start) * cw - 2, top: (moving?.top ?? topOf(t.id)) + TRACK_H, background: sequenceColor(c.seq ?? c.id) }}
+                      title="Secuencia: un clic la elige entera, arrastrando se mueve"
+                    >
+                      {c.seq && roomy && b.whole[0] && <span className="tl-trim start" data-trim="start" title="Recortar el comienzo de la secuencia" />}
+                      {c.seq && roomy && b.whole[1] && <span className="tl-trim end" data-trim="end" title="Recortar el final de la secuencia" />}
+                    </div>
+                  );
+                });
+              }),
             )}
 
             {/* A sequence being trimmed: where it will start and end. */}

@@ -2953,11 +2953,11 @@ input[type="range"] {
 /* Sequences: a bar of their color under their pictures in the timeline. */
 .tl-seq {
   position: absolute;
-  left: -1px;
-  right: -2px;
-  bottom: 0;
+  z-index: 5;
   height: 7px;
-  /* A bar of its own over any picture: a dark line sets it apart. */
+  /* Over the bottom of its pictures; a dark line sets it apart from them. */
+  margin-top: -7px;
+  border-radius: 0 0 5px 5px;
   box-shadow: 0 -1px 0 rgb(0 0 0 / 0.65);
   cursor: grab;
 }
@@ -2965,7 +2965,11 @@ input[type="range"] {
 .tl-seq:hover,
 .tl-seq.shown {
   height: 9px;
-  opacity: 1;
+  margin-top: -9px;
+}
+
+.tl-seq.moving {
+  opacity: 0.8;
 }
 
 /* The ends of a sequence's bar: dragging one trims the sequence. */
@@ -2980,12 +2984,12 @@ input[type="range"] {
 }
 
 .tl-trim.start {
-  left: -1px;
+  left: 0;
   border-radius: 0 4px 0 0;
 }
 
 .tl-trim.end {
-  right: -2px;
+  right: 0;
   border-radius: 4px 0 0 0;
 }
 
