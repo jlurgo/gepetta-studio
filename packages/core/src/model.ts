@@ -233,6 +233,8 @@ export interface Stroke {
   bold?: boolean;
   italic?: boolean;
   align?: "left" | "center" | "right";
+  /** A text, a rectangle or an ellipse turned about its own middle (radians, clockwise); its points say where it is before turning. */
+  rotation?: number;
   /** A text's letters outlined: the color, and how thick as a fraction of their size. */
   outline?: { color: string; width: number };
 }

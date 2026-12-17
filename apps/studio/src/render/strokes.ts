@@ -109,6 +109,39 @@ export function textBox(stroke: TextStroke): { x: number; y: number; width: numb
   return { x, y: at[1], width, height: lines.length * size * LINE_HEIGHT };
 }
 
+/**
+ * Strokes that are one thing with a middle (a text, a rectangle, an ellipse):
+ * turned, they turn about it (see Stroke.rotation), as lines turn point by point.
+ */
+export function isRigid(stroke: Pick<Stroke, "tool" | "shape">): boolean {
+  return stroke.tool === "text" || (stroke.tool === "shape" && stroke.shape !== "line");
+}
+
+/** The box of a rigid stroke before it is turned, in the picture's pixels (a shape: with its line's width). */
+export function rigidBox(stroke: Stroke): { x: number; y: number; width: number; height: number } | null {
+  if (stroke.tool === "text") return textBox(stroke);
+  const pts = stroke.points;
+  if (!isRigid(stroke) || !pts?.length) return null;
+  const [a, b] = [pts[0]!, pts[pts.length - 1]!];
+  const r = a[2] / 2;
+  return { x: Math.min(a[0], b[0]) - r, y: Math.min(a[1], b[1]) - r, width: Math.abs(b[0] - a[0]) + 2 * r, height: Math.abs(b[1] - a[1]) + 2 * r };
+}
+
+/** The middle a rigid stroke turns about (null: not one). */
+export function strokeMiddle(stroke: Stroke): { x: number; y: number } | null {
+  const box = rigidBox(stroke);
+  return box ? { x: box.x + box.width / 2, y: box.y + box.height / 2 } : null;
+}
+
+/** A point of the picture as a turned stroke has it: turned back about the stroke's middle. */
+export function unturned(stroke: Stroke, x: number, y: number): { x: number; y: number } {
+  const middle = stroke.rotation ? strokeMiddle(stroke) : null;
+  if (!middle) return { x, y };
+  const [c, s] = [Math.cos(-stroke.rotation!), Math.sin(-stroke.rotation!)];
+  const [dx, dy] = [x - middle.x, y - middle.y];
+  return { x: middle.x + dx * c - dy * s, y: middle.y + dx * s + dy * c };
+}
+
 /** A text from its point: line under line, outlined first when it has an outline. */
 export function drawText(ctx: Ctx, stroke: TextStroke) {
   const at = stroke.points?.[0];
@@ -173,9 +206,17 @@ export function drawStroke(ctx: Ctx, stroke: Stroke, picture: { width: number; h
     return;
   }
   const points = stroke.points ?? [];
+  const middle = stroke.rotation ? strokeMiddle(stroke) : null;
+  if (middle) {
+    ctx.save();
+    ctx.translate(middle.x, middle.y);
+    ctx.rotate(stroke.rotation!);
+    ctx.translate(-middle.x, -middle.y);
+  }
   if (stroke.tool === "text") drawText(ctx, stroke);
   else if (stroke.tool === "shape") drawShape(ctx, stroke, points);
   else drawLine(ctx, stroke, points);
+  if (middle) ctx.restore();
 }
 
 /** The kept images fill and clone strokes need. */

@@ -2,7 +2,7 @@ import { type Clip, type ClipId, type FilmState, type Op, type Stroke, type Stro
 import { create } from "zustand";
 import { proxyCache } from "../media/cache";
 import { type Size, pictureMatrix } from "../render/frame";
-import { textBox } from "../render/strokes";
+import { isRigid, rigidBox, strokeMiddle, textBox, unturned } from "../render/strokes";
 import { storage } from "../storage";
 import { useEditor } from "./editor";
 
@@ -15,6 +15,16 @@ export const useStrokes = create<{ clip: ClipId | null; ids: string[] }>(() => (
 
 export function selectStrokes(clip: ClipId | null, ids: string[]) {
   useStrokes.setState({ clip, ids });
+}
+
+/** The text being written on the stage itself (see TextOnStage): which stroke of which picture. `fresh`: just put there, still saying what a new text says. */
+export const useTextEdit = create<{ at: { clip: ClipId; id: string; fresh?: boolean } | null }>(() => ({ at: null }));
+
+/** Starts writing a text on the stage: it is picked, and its letters take the keyboard. */
+export function editText(clip: ClipId, id: string, fresh = false) {
+  useEditor.getState().setSelection([clip]);
+  selectStrokes(clip, [id]);
+  useTextEdit.setState({ at: { clip, id, fresh } });
 }
 
 /** The picked strokes that still exist (undo may remove them). */
@@ -43,31 +53,51 @@ export function withStrokePreview<F extends { clips: Record<ClipId, Clip> }>(fil
   return clip ? { ...film, clips: { ...film.clips, [clip.id]: { ...clip, strokes: preview.strokes } } } : film;
 }
 
-/** Bounds of line and shape strokes, with their width, in picture pixels (null: none of them has points). */
+/** Bounds of line, shape and text strokes, with their width, in picture pixels (null: none of them has points). */
 export function strokesBounds(strokes: readonly Stroke[]): { x0: number; y0: number; x1: number; y1: number } | null {
   let b: { x0: number; y0: number; x1: number; y1: number } | null = null;
+  const add = (x: number, y: number, r: number) => {
+    b = b ? { x0: Math.min(b.x0, x - r), y0: Math.min(b.y0, y - r), x1: Math.max(b.x1, x + r), y1: Math.max(b.y1, y + r) } : { x0: x - r, y0: y - r, x1: x + r, y1: y + r };
+  };
   for (const s of strokes) {
-    const box = s.tool === "text" ? textBox(s) : null;
-    if (s.tool === "text") {
-      // A text: the box of its letters.
-      if (box) b = b ? { x0: Math.min(b.x0, box.x), y0: Math.min(b.y0, box.y), x1: Math.max(b.x1, box.x + box.width), y1: Math.max(b.y1, box.y + box.height) } : { x0: box.x, y0: box.y, x1: box.x + box.width, y1: box.y + box.height };
+    const box = isRigid(s) ? rigidBox(s) : null;
+    if (box) {
+      // A text, a rectangle or an ellipse: its box, turned as it is.
+      const [c, sn] = [Math.cos(s.rotation ?? 0), Math.sin(s.rotation ?? 0)];
+      const [mx, my] = [box.x + box.width / 2, box.y + box.height / 2];
+      for (const [dx, dy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]] as const) {
+        const [px, py] = [(dx * box.width) / 2, (dy * box.height) / 2];
+        add(mx + px * c - py * sn, my + px * sn + py * c, 0);
+      }
       continue;
     }
-    for (const [x, y, w] of s.points ?? []) {
-      const r = w / 2;
-      b = b
-        ? { x0: Math.min(b.x0, x - r), y0: Math.min(b.y0, y - r), x1: Math.max(b.x1, x + r), y1: Math.max(b.y1, y + r) }
-        : { x0: x - r, y0: y - r, x1: x + r, y1: y + r };
-    }
+    if (s.tool === "text") continue;
+    for (const [x, y, w] of s.points ?? []) add(x, y, w / 2);
   }
   return b;
 }
 
-/** The strokes `ids` with their points taken through `m` (picture pixels to picture pixels) and widths scaled. */
-export function transformStrokes(strokes: readonly Stroke[], ids: readonly string[], m: DOMMatrix, widthScale: number): Stroke[] {
+/**
+ * The strokes `ids` taken through `m` (picture pixels to picture pixels), their
+ * widths scaled. Lines go point by point. A text, a rectangle or an ellipse
+ * goes as one thing: its middle moves, it grows about it, and it turns by
+ * `angle` (how much `m` turns, radians) about it.
+ */
+export function transformStrokes(strokes: readonly Stroke[], ids: readonly string[], m: DOMMatrix, widthScale: number, angle = 0): Stroke[] {
   const round = (v: number) => Math.round(v * 100) / 100;
   return strokes.map((s) => {
     if (!ids.includes(s.id) || !s.points) return s;
+    const middle = isRigid(s) ? strokeMiddle(s) : null;
+    if (middle) {
+      const to = m.transformPoint(new DOMPoint(middle.x, middle.y));
+      const rotation = (s.rotation ?? 0) + angle;
+      const { rotation: _, ...rest } = s;
+      return {
+        ...rest,
+        points: s.points.map(([x, y, w, p]) => [round(to.x + (x - middle.x) * widthScale), round(to.y + (y - middle.y) * widthScale), round(w * widthScale), p] as [number, number, number, number]),
+        ...(Math.abs(rotation) > 1e-4 && { rotation: Math.round(rotation * 1e4) / 1e4 }),
+      };
+    }
     return {
       ...s,
       points: s.points.map(([x, y, w, p]) => {
@@ -102,6 +132,8 @@ function distanceToSegment(px: number, py: number, ax: number, ay: number, bx: n
 export function touchesStroke(stroke: Stroke, x: number, y: number, reach: number): boolean {
   const pts = stroke.points ?? [];
   if (!pts.length) return false;
+  // A turned stroke: the point as the stroke has it, before turning.
+  ({ x, y } = unturned(stroke, x, y));
   if (stroke.tool === "text") {
     const box = textBox(stroke);
     return !!box && x >= box.x - reach && x <= box.x + box.width + reach && y >= box.y - reach && y <= box.y + box.height + reach;

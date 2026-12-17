@@ -3813,3 +3813,25 @@ input[type="range"] {
 .about-version {
   font-size: 16px;
 }
+
+/* A text being written on the picture: a box over it whose letters are the picture's (only its caret and what is picked show). */
+.text-on-stage {
+  position: absolute;
+  z-index: 6;
+  margin: 0;
+  border: none;
+  outline: 1px dashed var(--accent);
+  background: transparent;
+  color: transparent;
+  caret-color: #fff;
+  line-height: 1.2;
+  white-space: pre;
+  overflow: hidden;
+  resize: none;
+  box-sizing: border-box;
+  transform-origin: center;
+}
+
+.text-on-stage::selection {
+  background: color-mix(in srgb, var(--accent) 45%, transparent);
+}

@@ -19,7 +19,7 @@ import { picture, seedPicture, strokesKey } from "../media/composed";
 import { ingestImage, storeBlob } from "../media/ingest";
 import { type Size, drawStack, pictureMatrix } from "../render/frame";
 import { type StrokePoint, along, composeStrokes, drawLine, drawShape, drawText, layerAssets, strokeOperation } from "../render/strokes";
-import { useStrokes } from "./strokes";
+import { editText, touchesStroke, useStrokes } from "./strokes";
 import { useLayers } from "./layers";
 import { storage } from "../storage";
 import { useBusy } from "./busy";
@@ -674,6 +674,13 @@ async function placeText(p: Point) {
   const { color, textStyle: style } = usePaint.getState();
   const clip = surf.clipId ? film.clips[surf.clipId] : undefined;
   const q = filmToPicture(film, surf.track, clip).transformPoint(new DOMPoint(p.x, p.y));
+  // On a text already there: that one is written on, as in any picture editor.
+  const there = clip && [...(clip.strokes ?? [])].reverse().find((s) => s.tool === "text" && !s.hidden && touchesStroke(s, q.x, q.y, 0));
+  if (clip && there) {
+    usePaint.getState().setTool("move");
+    editText(clip.id, there.id);
+    return;
+  }
   const size = round((surf.picture.height * style.size) / 100);
   const stroke: Omit<Stroke, "layer"> = {
     id: newId(),
@@ -698,10 +705,9 @@ async function placeText(p: Point) {
   if (!surf.clipId) return;
   // Picked, to move it or change what it says right away.
   usePaint.getState().setTool("move");
-  // A stroke is picked in the one picture picked.
+  // Picked, and written right there on the picture.
   const { clipId, track } = surf;
-  useEditor.getState().setSelection([clipId]);
-  useStrokes.setState({ clip: clipId, ids: [stroke.id] });
+  editText(clipId, stroke.id, !style.text.trim());
   // Its details, once the editor is done showing the new tool's panel (it does on every change of tool).
   setTimeout(() => useStrokes.getState().ids.includes(stroke.id) && useLayers.getState().showClip(track), 80);
 }

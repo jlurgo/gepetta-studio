@@ -1,4 +1,5 @@
-import { textBox } from "../render/strokes";
+import { TextOnStage } from "./TextOnStage";
+import { strokeMiddle, textBox } from "../render/strokes";
 import {
   type CellIndex,
   type FilmState,
@@ -31,7 +32,7 @@ import { peekPicture } from "../media/composed";
 import type { LiveFrame } from "../capture/types";
 import { type Drawable, type Size, containScale, drawStack, pictureMatrix } from "../render/frame";
 import { beginLasso, drawLassoOutline, endLasso, lassoActive, lassoGhost, moveLasso } from "../state/lasso";
-import { objectsAt, pickedStrokes, selectStrokes, strokesBounds, transformStrokes, updateStrokes, useStrokePreview, useStrokes, withStrokePreview } from "../state/strokes";
+import { editText, objectsAt, pickedStrokes, selectStrokes, strokesBounds, transformStrokes, updateStrokes, useStrokePreview, useStrokes, withStrokePreview } from "../state/strokes";
 import { type CropSide, type HandleKind, dragCrop, drawHandles, dragTransform, hitHandle, setVisibleTop } from "../render/handles";
 import { type HandleTarget, commitTransform, selectedClipId, sequenceMoved, useLayers } from "../state/layers";
 import { shotOn, useCamera } from "../state/camera";
@@ -741,7 +742,10 @@ function strokesOnStage(): { corners: Point[]; matrix: DOMMatrix; clip: string; 
 /** The point of the one picked stroke under `p` (film coordinates), if any. */
 function pointAt(on: NonNullable<ReturnType<typeof strokesOnStage>>, strokes: readonly Stroke[], p: Point, reach: number): number | null {
   if (on.ids.length !== 1) return null;
-  const pts = strokes.find((st) => st.id === on.ids[0])?.points ?? [];
+  const one = strokes.find((st) => st.id === on.ids[0]);
+  // A text has no points to drag (its one point is where it is), nor a turned shape (they are not where they show).
+  if (!one || one.tool === "text" || one.rotation) return null;
+  const pts = one.points ?? [];
   let best: number | null = null;
   let bestD = reach;
   pts.forEach(([x, y], i) => {
@@ -758,7 +762,9 @@ function pointAt(on: NonNullable<ReturnType<typeof strokesOnStage>>, strokes: re
 /** The points of the one picked stroke, as dots to drag. */
 function drawStrokePoints(ctx: CanvasRenderingContext2D, film: FilmState, on: NonNullable<ReturnType<typeof strokesOnStage>>, px: number) {
   if (on.ids.length !== 1) return;
-  const pts = film.clips[on.clip]?.strokes?.find((st) => st.id === on.ids[0])?.points ?? [];
+  const one = film.clips[on.clip]?.strokes?.find((st) => st.id === on.ids[0]);
+  if (!one || one.tool === "text" || one.rotation) return;
+  const pts = one.points ?? [];
   ctx.save();
   for (const [x, y] of pts) {
     const q = on.matrix.transformPoint(new DOMPoint(x, y));
@@ -847,7 +853,9 @@ function useStrokeDrag(filmRect: React.RefObject<FilmRect | null>) {
     }
     const m = d.matrix.inverse().multiply(f).multiply(d.matrix);
     const widthScale = Math.sqrt(Math.abs(f.a * f.d - f.b * f.c));
-    useStrokePreview.setState({ preview: { clip: d.clip, strokes: transformStrokes(d.base, d.ids, m, widthScale) } });
+    // How much it turns, for what turns about its own middle (texts, rectangles, ellipses).
+    const angle = d.kind === "rotate" ? Math.atan2(m.b, m.a) : 0;
+    useStrokePreview.setState({ preview: { clip: d.clip, strokes: transformStrokes(d.base, d.ids, m, widthScale, angle) } });
     return true;
   };
 
@@ -858,7 +866,7 @@ function useStrokeDrag(filmRect: React.RefObject<FilmRect | null>) {
     const { preview } = useStrokePreview.getState();
     useStrokePreview.setState({ preview: null });
     if (!preview) return true;
-    const patches = preview.strokes.filter((st) => d.ids.includes(st.id)).map((st) => ({ id: st.id, patch: { points: st.points } }));
+    const patches = preview.strokes.filter((st) => d.ids.includes(st.id)).map((st) => ({ id: st.id, patch: { points: st.points, rotation: st.rotation } }));
     updateStrokes(d.clip, patches, d.kind === "point" ? "Mover un punto del trazo" : d.ids.length === 1 ? "Transformar trazo" : `Transformar ${d.ids.length} trazos`);
     return true;
   };
@@ -882,6 +890,14 @@ function drawPickedStrokes(ctx: CanvasRenderingContext2D, film: FilmState, px: n
     const pts = s.points;
     ctx.beginPath();
     const letters = s.tool === "text" ? textBox(s) : null;
+    // Turned about its middle, as it is drawn (the path keeps the turn it is made with).
+    const middle = s.rotation ? strokeMiddle(s) : null;
+    if (middle) {
+      ctx.save();
+      ctx.translate(middle.x, middle.y);
+      ctx.rotate(s.rotation!);
+      ctx.translate(-middle.x, -middle.y);
+    }
     if (letters) ctx.rect(letters.x, letters.y, letters.width, letters.height);
     else if (pts?.length) {
       if (s.tool === "shape" && s.shape !== "line") {
@@ -893,6 +909,7 @@ function drawPickedStrokes(ctx: CanvasRenderingContext2D, film: FilmState, px: n
       // Fill and clone: the picture's frame (their pixels are not traced).
       ctx.rect(0, 0, clip.media.width, clip.media.height);
     }
+    if (middle) ctx.restore();
     ctx.lineCap = ctx.lineJoin = "round";
     ctx.setLineDash([6 * px * k, 4 * px * k]);
     ctx.lineWidth = 3 * px * k;
@@ -1199,6 +1216,18 @@ export function Stage() {
         if (hasSource) handlers.onPointerUp(e);
       }}
       onPointerCancel={() => paintPointer.onPointerUp()}
+      onDoubleClick={(e) => {
+        // A double click on a text: it is written on, right there.
+        const r = filmRect.current;
+        const { film, cursor } = useEditor.getState();
+        if (playing || !r || !film || usePaint.getState().tool !== "move") return;
+        const box = e.currentTarget.getBoundingClientRect();
+        const p = { x: (e.clientX - box.left - r.x) / r.s, y: (e.clientY - box.top - r.y) / r.s };
+        void objectsAt(film, cursor.cell, p, 6 / r.s).then((found) => {
+          const text = found.find((o) => o.stroke?.tool === "text");
+          if (text) editText(text.clip.id, text.stroke!.id);
+        });
+      }}
       onDragStart={(e) => e.preventDefault()}
       onPointerLeave={() => {
         leaveStage();
@@ -1206,6 +1235,7 @@ export function Stage() {
       }}
     >
       <canvas ref={canvasRef} />
+      {!playing && <TextOnStage filmRect={filmRect} />}
       <StageSound />
       <StageSoundView />
       {marker && <div className="focus-marker" style={{ left: marker.x, top: marker.y }} />}
