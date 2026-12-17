@@ -98,7 +98,7 @@ export interface TextStyle {
   outlineColor: string;
 }
 
-const DEFAULT_TEXT: TextStyle = { text: "", font: "simple", size: 8, bold: true, italic: false, align: "center", outline: true, outlineColor: "#000000" };
+const DEFAULT_TEXT: TextStyle = { text: "", font: "simple", size: 12, bold: true, italic: false, align: "center", outline: true, outlineColor: "#000000" };
 
 interface PaintState {
   tool: StageTool;
