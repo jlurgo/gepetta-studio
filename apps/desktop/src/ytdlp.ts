@@ -130,10 +130,20 @@ function runYtDlp(bin: string, args: string[], cwd: string, onProgress: (receive
   });
 }
 
+/** What to download of a YouTube video: its picture, its sound, or both (two files). */
+export type YouTubePart = "video" | "audio" | "both";
+
+interface Downloaded {
+  name: string;
+  mime: string;
+  data: ArrayBuffer;
+}
+
 /**
- * Downloads a YouTube video as a single .mp4 (H.264 up to 720p, image only —
- * enough to trace over or pull frames from, and no muxing needed), reporting
- * how far it got.
+ * Downloads a YouTube video: its picture as a single .mp4 (H.264 up to 720p,
+ * no sound in it — enough to trace over or pull frames from, and no muxing
+ * needed), its sound as an .m4a, or both, each in its file (`sound` beside the
+ * picture), reporting how far it got.
  */
 export async function downloadYouTube(
   id: string,
@@ -141,46 +151,56 @@ export async function downloadYouTube(
   onStatus: (msg: string) => void,
   /** Only this stretch (seconds), cut with ffmpeg. */
   section?: { from: number; to: number },
-): Promise<{ name: string; mime: string; data: ArrayBuffer }> {
+  part: YouTubePart = "video",
+): Promise<Downloaded & { sound?: Downloaded }> {
   if (!/^[\w-]{11}$/.test(id)) throw new YtDlpError("No se reconoce ese video de YouTube.");
   if (section && !(Number.isFinite(section.from) && Number.isFinite(section.to) && section.to > section.from && section.from >= 0)) throw new YtDlpError("Ese tramo no sirve: el fin tiene que ir después del inicio.");
   const bin = await ensureYtDlp(onStatus);
   const ffmpeg = section ? await ensureFfmpeg(onStatus) : null;
-  const work = path.join(app.getPath("userData"), "yt-tmp", `${Date.now()}-${Math.random().toString(36).slice(2)}`);
-  await mkdir(work, { recursive: true });
-  try {
-    onStatus(section ? "Bajando el tramo de YouTube…" : "Bajando el video de YouTube…");
-    const args = [
-      // Prefer H.264 mp4 up to 720p, as a single file (no audio track, no ffmpeg needed).
-      "-f",
-      "bv*[vcodec~='^avc'][height<=?720][protocol^=https][ext=mp4]/bv*[height<=?720][protocol^=https][ext=mp4]/b[height<=?720][ext=mp4]/b[ext=mp4]/b",
-      "--no-playlist",
-      "--no-part",
-      "--no-cache-dir",
-      "--no-warnings",
-      "--max-filesize",
-      "2G",
-      ...(section && ffmpeg ? ["--download-sections", `*${section.from}-${section.to}`, "--ffmpeg-location", ffmpeg] : []),
-      "--newline",
-      "--progress-template",
-      "PROG %(progress.downloaded_bytes)s %(progress.total_bytes)s %(progress.total_bytes_estimate)s",
-      "-o",
-      path.join(work, "video.%(ext)s"),
-      `https://www.youtube.com/watch?v=${id}`,
-    ];
-    const length = section ? section.to - section.from : 0;
-    await runYtDlp(bin, args, work, section ? () => {} : onProgress, section ? (t) => onProgress(Math.min(t, length), length, "s") : undefined);
-    const file = (await readdir(work)).find((f) => !f.endsWith(".part"));
-    if (!file) throw new YtDlpError("El video es demasiado grande o no se pudo bajar.");
-    const data = await readFile(path.join(work, file));
-    if (data.byteLength === 0) throw new YtDlpError("No se pudo bajar el video (quedó vacío).");
-    if (data.byteLength > MAX_BYTES) throw new YtDlpError("El video es demasiado grande (más de 2 GB).");
-    const mime = path.extname(file).toLowerCase() === ".webm" ? "video/webm" : "video/mp4";
-    const out = data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength);
-    return { name: file, mime, data: out };
-  } finally {
-    await rm(work, { recursive: true, force: true });
-  }
+  const fetch = async (what: "video" | "audio"): Promise<Downloaded> => {
+    const work = path.join(app.getPath("userData"), "yt-tmp", `${Date.now()}-${Math.random().toString(36).slice(2)}`);
+    await mkdir(work, { recursive: true });
+    const noun = what === "audio" ? "el sonido" : section ? "el tramo" : "el video";
+    try {
+      onStatus(`Bajando ${noun} de YouTube…`);
+      const args = [
+        "-f",
+        what === "audio"
+          ? // AAC in an .m4a: the app reads it as it is.
+            "ba[ext=m4a][protocol^=https]/ba[acodec^=mp4a]/ba[ext=m4a]/ba"
+          : // Prefer H.264 mp4 up to 720p, as a single file (no audio track, no ffmpeg needed).
+            "bv*[vcodec~='^avc'][height<=?720][protocol^=https][ext=mp4]/bv*[height<=?720][protocol^=https][ext=mp4]/b[height<=?720][ext=mp4]/b[ext=mp4]/b",
+        "--no-playlist",
+        "--no-part",
+        "--no-cache-dir",
+        "--no-warnings",
+        "--max-filesize",
+        "2G",
+        ...(section && ffmpeg ? ["--download-sections", `*${section.from}-${section.to}`, "--ffmpeg-location", ffmpeg] : []),
+        "--newline",
+        "--progress-template",
+        "PROG %(progress.downloaded_bytes)s %(progress.total_bytes)s %(progress.total_bytes_estimate)s",
+        "-o",
+        path.join(work, `${what}.%(ext)s`),
+        `https://www.youtube.com/watch?v=${id}`,
+      ];
+      const length = section ? section.to - section.from : 0;
+      await runYtDlp(bin, args, work, section ? () => {} : onProgress, section ? (t) => onProgress(Math.min(t, length), length, "s") : undefined);
+      const file = (await readdir(work)).find((f) => !f.endsWith(".part"));
+      if (!file) throw new YtDlpError(what === "audio" ? "No se pudo bajar el sonido de ese video." : "El video es demasiado grande o no se pudo bajar.");
+      const data = await readFile(path.join(work, file));
+      if (data.byteLength === 0) throw new YtDlpError(`No se pudo bajar ${noun} (quedó vacío).`);
+      if (data.byteLength > MAX_BYTES) throw new YtDlpError("El video es demasiado grande (más de 2 GB).");
+      const ext = path.extname(file).toLowerCase();
+      const mime = what === "audio" ? (ext === ".webm" || ext === ".opus" ? "audio/webm" : "audio/mp4") : ext === ".webm" ? "video/webm" : "video/mp4";
+      return { name: file, mime, data: data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength) };
+    } finally {
+      await rm(work, { recursive: true, force: true });
+    }
+  };
+  if (part === "audio") return fetch("audio");
+  const video = await fetch("video");
+  return part === "both" ? { ...video, sound: await fetch("audio") } : video;
 }
 
 /**

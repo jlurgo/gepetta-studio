@@ -97,7 +97,7 @@ export function registerYouTubeIpc(getWindow: () => BrowserWindow | null) {
       throw new Error(e instanceof YtDlpError ? e.message : "No se pudo abrir el video para verlo.");
     }
   });
-  ipcMain.handle("youtube:download", async (_e, id: unknown, section?: unknown) => {
+  ipcMain.handle("youtube:download", async (_e, id: unknown, section?: unknown, part?: unknown) => {
     if (typeof id !== "string") throw new YouTubeError("Falta el video.");
     const s = section as { from?: unknown; to?: unknown } | undefined;
     const stretch = s && typeof s.from === "number" && typeof s.to === "number" ? { from: s.from, to: s.to } : undefined;
@@ -109,6 +109,7 @@ export function registerYouTubeIpc(getWindow: () => BrowserWindow | null) {
         (received, total, unit) => send("youtube:progress", received, total, unit),
         (msg) => send("youtube:status", msg),
         stretch,
+        part === "audio" || part === "both" ? part : "video",
       );
     } catch (e) {
       // Only the message crosses to the window, in Spanish when it is ours.

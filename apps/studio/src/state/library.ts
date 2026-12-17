@@ -265,7 +265,7 @@ const clock = (s: number) => `${Math.floor(s / 60)}.${String(Math.floor(s % 60))
  * the link of a video file or from YouTube. One at a time; the rest wait
  * their turn.
  */
-export function downloadToLibrary(source: { kind: "web"; url: string; name: string } | { kind: "youtube"; id: string; name: string }, section?: { from: number; to: number }) {
+export function downloadToLibrary(source: { kind: "web"; url: string; name: string } | { kind: "youtube"; id: string; name: string }, section?: { from: number; to: number }, part: "video" | "audio" | "both" = "video") {
   const native = window.gepetta;
   if (!native) return;
   const label = section ? `${source.name} (${clock(section.from)} a ${clock(section.to)})` : source.name;
@@ -278,15 +278,18 @@ export function downloadToLibrary(source: { kind: "web"; url: string; name: stri
     const onStatus = (status: string) => update({ status });
     const offs = source.kind === "web" ? [native.video.onProgress(onProgress), native.video.onStatus?.(onStatus)] : [native.youtube.onProgress?.(onProgress), native.youtube.onStatus?.(onStatus)];
     try {
-      let got: { name: string; mime: string; data: ArrayBuffer };
-      if (source.kind === "youtube") got = await native.youtube.download(source.id, section);
+      let got: { name: string; mime: string; data: ArrayBuffer; sound?: { name: string; mime: string; data: ArrayBuffer } };
+      if (source.kind === "youtube") got = await native.youtube.download(source.id, section, part);
       else if (!section) got = await native.video.download(source.url);
       else if (native.video.downloadSection) got = await native.video.downloadSection(source.url, section.from, section.to);
       else throw new Error("La app se actualizó: cerrala y volvé a abrirla para bajar solo un tramo.");
       if (useEditor.getState().filmId !== filmId) return;
-      const ext = got.mime.split("/")[1] ?? "mp4";
+      // A sound comes as .m4a (or .webm); with the picture, both get the same name, to find one by the other.
+      const file = (f: { mime: string; data: ArrayBuffer }) => new File([f.data], `${label}.${f.mime.startsWith("audio/") ? (f.mime === "audio/webm" ? "webm" : "m4a") : (f.mime.split("/")[1] ?? "mp4")}`, { type: f.mime });
       update({ status: "Guardándolo en la biblioteca…", unit: undefined, total: 0 });
-      await addToLibrary([new File([got.data], `${label}.${ext}`, { type: got.mime })], source.kind === "web" ? source.url : "YouTube");
+      // An app not restarted since it was updated gives the picture only.
+      if (part !== "video" && !got.sound && !got.mime.startsWith("audio/")) useBusy.getState().notify("Para bajar el sonido hay que cerrar la app y volver a abrirla (se actualizó). Bajé solo la imagen.", "error");
+      await addToLibrary([file(got), ...(got.sound ? [file(got.sound)] : [])], source.kind === "web" ? source.url : "YouTube");
     } catch (e) {
       console.error("[gepetta] download", e);
       const text = e instanceof Error ? e.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, "") : String(e);

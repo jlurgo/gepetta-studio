@@ -1,4 +1,6 @@
 import { SequenceCuts } from "./SequenceCuts";
+import { sequenceName } from "./SequencePanel";
+import { moveClips } from "../state/actions";
 import { CurvePicker } from "./CurvePicker";
 import { SOUND_CURVES } from "@gepetta/core";
 import { type Clip, clipAt, clipEnd, soundRate, trackVolume } from "@gepetta/core";
@@ -61,6 +63,34 @@ function ClipSpectrum({ filmId, clip, fps }: { filmId: string; clip: Clip; fps: 
   );
 }
 
+/** Putting a sound's start where a sequence of pictures starts (the sound and the picture of one video, say). */
+function AlignSound({ clip }: { clip: Clip }) {
+  const film = useEditor((s) => s.film)!;
+  const starts = new Map<string, Clip[]>();
+  for (const c of Object.values(film.clips)) if (c.seq && !c.sound) starts.set(c.seq, [...(starts.get(c.seq) ?? []), c]);
+  const seqs = [...starts.entries()].map(([seq, clips]) => ({ seq, clips: clips.sort((a, b) => a.start - b.start) })).sort((a, b) => a.clips[0]!.start - b.clips[0]!.start);
+  if (!seqs.length) return null;
+  return (
+    <label className="control">
+      <span>Alinear el comienzo con una secuencia</span>
+      <select
+        value=""
+        onChange={(e) => {
+          const to = seqs.find((s) => s.seq === e.target.value)?.clips[0]?.start;
+          if (to !== undefined && to !== clip.start) moveClips([{ id: clip.id, track: clip.track, start: to }]);
+        }}
+      >
+        <option value="">Elegí la secuencia…</option>
+        {seqs.map((s) => (
+          <option key={s.seq} value={s.seq}>
+            {sequenceName(s.clips)} (desde la celda {s.clips[0]!.start + 1})
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
 /**
  * A sound clip's settings (the one picked, or the one at the cursor in a
  * sound track): its name, its own volume, how long it is and where in its
@@ -115,6 +145,7 @@ export function SoundDetails({ clip: picked }: { clip: Clip | null }) {
         </button>
       </div>
       <SequenceCuts clip={clip} />
+      <AlignSound clip={clip} />
       <CurvePicker clip={clip} vars={SOUND_CURVES} level={false} />
       <p className="hint">
         Cada celda es un pedacito del sonido: ⌫ saca el de la celda, la barra mete silencio, Ctrl + X / C / V lo cortan, copian y pegan, y arrastrando el borde se alarga o se

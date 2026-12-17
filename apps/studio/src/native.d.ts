@@ -126,7 +126,7 @@ export interface GepettaNative {
     /** A link to watch the video in the app (small, no sound; it expires after a few hours). Missing before the app restarts after an update. */
     preview?(id: string): Promise<string>; // youtube:preview
     /** Downloads a video as a single .mp4 (rejects, with a message to show, when it can't). */
-    download(id: string, section?: { from: number; to: number }): Promise<{ name: string; mime: string; data: ArrayBuffer }>; // youtube:download (section: only that stretch, in seconds)
+    download(id: string, section?: { from: number; to: number }, part?: "video" | "audio" | "both"): Promise<{ name: string; mime: string; data: ArrayBuffer; sound?: { name: string; mime: string; data: ArrayBuffer } }>; // youtube:download (section: only that stretch, in seconds; part: its picture, its sound, or both in two files)
     /** Bytes, or seconds of the stretch when `unit` is "s". */
     onProgress(cb: (received: number, total: number, unit?: "s") => void): () => void; // event youtube:progress
     /** Progress text while downloading (e.g. the first-time setup step). */

@@ -133,8 +133,11 @@ function StretchPicker({ source, onBack, onDone }: { source: Source; onBack(): v
   const length = Math.max(0, to - from);
   const ok = duration !== null && length > 0;
 
+  // Of a YouTube video: its picture and its sound (two things in the library, used together or each on its own), or only one.
+  const [part, setPart] = useState<"both" | "video" | "audio">("both");
+
   function download(section?: { from: number; to: number }) {
-    if (youtube) downloadToLibrary({ kind: "youtube", id: youtube.id, name: youtube.title }, section);
+    if (youtube) downloadToLibrary({ kind: "youtube", id: youtube.id, name: youtube.title }, section, part);
     else downloadToLibrary(source as { kind: "web"; url: string; name: string }, section);
     onDone();
   }
@@ -216,6 +219,16 @@ function StretchPicker({ source, onBack, onDone }: { source: Source; onBack(): v
         </>
       )}
       {!canCut && <p className="hint">La app se actualizó: cerrala y volvé a abrirla para poder ver el video acá y bajar solo un tramo.</p>}
+      {youtube && (
+        <label className="control">
+          <span>Qué bajar</span>
+          <select value={part} onChange={(e) => setPart(e.target.value as typeof part)}>
+            <option value="both">Imagen y sonido (quedan en la biblioteca por separado, con el mismo nombre)</option>
+            <option value="video">Solo la imagen</option>
+            <option value="audio">Solo el sonido</option>
+          </select>
+        </label>
+      )}
       <div className="row end">
         <button className="btn ghost" onClick={onBack}>
           <Icon name="back" size={12} /> Volver
