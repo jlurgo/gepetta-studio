@@ -1,3 +1,5 @@
+import { Splitter } from "./Splitter";
+import { usePanels } from "../state/panels";
 import { currentSettings, hasSettings, usePaint } from "../state/paint";
 import { StageTools, TOOLS } from "./StageTools";
 import { type FilmState, cellsInColumns, clipAt } from "@gepetta/core";
@@ -506,6 +508,8 @@ export function Editor() {
   /** A published version being exported again: the film as it was. */
   const [past, setPast] = useState<{ film: FilmState; release: Release } | null>(null);
   const [historyOpen, setHistoryOpen] = useState(false);
+  const panels = usePanels();
+  const libraryOpen = useLibraryOpen((s) => s.open);
   useShortcuts();
   useGamepad();
 
@@ -519,8 +523,16 @@ export function Editor() {
     };
   }, []);
 
+  const sizeOf = (selector: string, tall = false) => () => {
+    const box = document.querySelector(selector)?.getBoundingClientRect();
+    return box ? (tall ? box.height : box.width) : 0;
+  };
+  const vars: Record<string, string> = {};
+  for (const p of ["side", "library", "history"] as const) if (panels.sizes[p]) vars[`--${p}-w`] = `${panels.sizes[p]}px`;
+  if (panels.sizes.timeline) vars["--timeline-h"] = `${panels.sizes.timeline}px`;
+
   return (
-    <div className="editor">
+    <div className={`editor${panels.folded.side ? " side-folded" : ""}${panels.folded.timeline ? " timeline-folded" : ""}${panels.sizes.timeline ? " timeline-sized" : ""}`} style={vars}>
       <TopBar
         onExport={() => setExporting(true)}
         onToys={() => setToysOpen(true)}
@@ -534,14 +546,18 @@ export function Editor() {
             <HistoryPanel />
           </ErrorBoundary>
         )}
+        {historyOpen && <Splitter panel="history" side="left" onFold={() => setHistoryOpen(false)} measure={sizeOf(".side-panel.history")} />}
         <ErrorBoundary label="la biblioteca">
           <LibraryColumn />
         </ErrorBoundary>
+        {libraryOpen && <Splitter panel="library" side="left" onFold={() => useLibraryOpen.getState().set(false)} measure={sizeOf(".side-panel.library-column")} />}
         <LibraryVideoDialog />
         <StageTools hidden={playing} />
         <Stage />
+        <Splitter panel="side" side="right" folded={!!panels.folded.side} onFold={() => panels.fold("side", !panels.folded.side)} measure={sizeOf(".workspace > .side-panel:last-child")} />
         <SidePanel />
       </div>
+      <Splitter panel="timeline" side="top" folded={!!panels.folded.timeline} onFold={() => panels.fold("timeline", !panels.folded.timeline)} measure={sizeOf(".timeline", true)} />
       <Transport />
       <Timeline />
       {exporting && <ExportDialog onClose={() => setExporting(false)} />}

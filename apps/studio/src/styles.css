@@ -323,7 +323,7 @@ input[type="range"] {
 .editor {
   height: 100%;
   display: grid;
-  grid-template-rows: auto 1fr auto auto;
+  grid-template-rows: auto 1fr auto auto auto;
   /* Never wider than the window: a bar short of room squeezes, the page doesn't scroll sideways. */
   grid-template-columns: minmax(0, 1fr);
 }
@@ -474,7 +474,7 @@ input[type="range"] {
 }
 
 .side-panel {
-  width: 280px;
+  width: var(--side-w, 280px);
   flex-shrink: 0;
   border-left: 1px solid var(--line);
   padding: 14px 14px 24px;
@@ -495,11 +495,11 @@ input[type="range"] {
 .side-panel.library-column {
   border-left: none;
   border-right: 1px solid var(--line);
-  width: 280px;
+  width: var(--history-w, 280px);
 }
 
 .side-panel.library-column {
-  width: 300px;
+  width: var(--library-w, 300px);
 }
 
 .effects {
@@ -840,7 +840,7 @@ input[type="range"] {
 .timeline {
   display: flex;
   align-items: stretch;
-  max-height: 44vh;
+  max-height: min(var(--timeline-h, 44vh), 78vh);
   overflow-y: auto;
   background: var(--bg);
   border-top: 1px solid var(--line);
@@ -3636,4 +3636,78 @@ input[type="range"] {
 
 .export-range input {
   width: 90px;
+}
+
+/* The edges between the editor's parts: dragged to resize, with an arrow to fold the part away. */
+.splitter {
+  position: relative;
+  flex-shrink: 0;
+  background: var(--line);
+  z-index: 8;
+  touch-action: none;
+}
+
+.splitter.along {
+  width: 5px;
+  cursor: col-resize;
+}
+
+.splitter.across {
+  height: 5px;
+  cursor: row-resize;
+}
+
+.splitter.folded {
+  cursor: default;
+}
+
+.splitter:hover,
+.splitter:active {
+  background: var(--accent);
+}
+
+.splitter-fold {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--panel-2);
+  color: var(--text);
+  font-size: 10px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.splitter.along .splitter-fold {
+  top: 50%;
+  left: -6px;
+  width: 16px;
+  height: 34px;
+  transform: translateY(-50%);
+}
+
+.splitter.across .splitter-fold {
+  left: 50%;
+  top: -6px;
+  width: 34px;
+  height: 16px;
+  transform: translateX(-50%);
+}
+
+.splitter-fold:hover {
+  background: var(--accent);
+  color: #000;
+}
+
+.editor.side-folded .workspace > .side-panel:last-child,
+.editor.timeline-folded .timeline-wrap {
+  display: none;
+}
+
+/* A timeline given a height by hand keeps it, with few tracks or many. */
+.editor.timeline-sized .timeline {
+  height: min(var(--timeline-h), 78vh);
+  max-height: none;
 }
