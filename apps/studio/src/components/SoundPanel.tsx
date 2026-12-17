@@ -1,3 +1,4 @@
+import { SequenceCuts } from "./SequenceCuts";
 import { type Clip, clipAt, clipEnd, soundRate, trackVolume } from "@gepetta/core";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { makeBus } from "../media/mixer";
@@ -111,6 +112,7 @@ export function SoundDetails({ clip: picked }: { clip: Clip | null }) {
           Hasta el final
         </button>
       </div>
+      <SequenceCuts clip={clip} />
       <p className="hint">
         Cada celda es un pedacito del sonido: ⌫ saca el de la celda, la barra mete silencio, Ctrl + X / C / V lo cortan, copian y pegan, y arrastrando el borde se alarga o se
         acorta.

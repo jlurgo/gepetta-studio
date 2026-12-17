@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { type Clip, type FilmState, IDENTITY_TRANSFORM, PHOTO_TRACK, emptyFilm, trackClips } from "./model";
 import { applyOp } from "./ops";
-import { sequenceRun, slipOps, slipRoom, stretchOps, stretchRoom, trimOps, trimRoom } from "./trim";
+import { cutOps, joinOps, neighbor, sequenceRun, slipOps, slipRoom, stretchOps, stretchRoom, trimOps, trimRoom } from "./trim";
 
 const media = { original: "w", proxy: "w", thumb: "w", width: 10, height: 10 };
 const ref = { original: "snd", peaks: "pk", duration: 2 };
@@ -173,5 +173,56 @@ describe("squeezing and stretching a sequence", () => {
     expect(trimRoom(f, f.clips.snd!, "end").max).toBe(3);
     expect(trimRoom(f, f.clips.snd!, "start").min).toBe(-3);
     expect(trim(f, "snd", "start", 1).clips.snd!.sound!.from).toBeCloseTo(0.5 + 2 / 12);
+  });
+});
+
+describe("cutting a sequence in two and joining two in one", () => {
+  const seqs = (f: FilmState, track = PHOTO_TRACK) => trackClips(f, track).map((c) => `${c.id}:${c.seq ?? "-"}`).join(" ");
+  it("cuts between two pictures: from there on it is another sequence", () => {
+    const f0 = film();
+    const f = cutOps(f0, f0.clips.a!, 4, "q2", "x").reduce(applyOp, f0);
+    expect(seqs(f)).toBe("a:q b:q2 c:q2 z:-");
+    expect(sequenceRun(f, f.clips.c!).map((c) => c.id)).toEqual(["b", "c"]);
+  });
+  it("splits a held picture across the cut, and takes what was hidden past the end", () => {
+    let f = trim(film(), "a", "end", -1);
+    f = cutOps(f, f.clips.a!, 6, "q2", "x").reduce(applyOp, f);
+    expect(row(f)).toBe("a@2x2 b@4x1 c@5x1 x@6x1 z@12x1");
+    expect(seqs(f)).toBe("a:q b:q c:q x:q2 z:-");
+    expect(f.stash?.q).toBeUndefined();
+    expect(f.stash?.q2?.tail.map((c) => `${c.id}x${c.length}`)).toEqual(["cx1"]);
+  });
+  it("does not cut at an end", () => {
+    const f = film();
+    expect(cutOps(f, f.clips.a!, 2, "q2", "x")).toEqual([]);
+    expect(cutOps(f, f.clips.a!, 8, "q2", "x")).toEqual([]);
+  });
+  it("joins two sequences that touch in the first one's", () => {
+    const f0 = film();
+    let f = cutOps(f0, f0.clips.a!, 4, "q2", "x").reduce(applyOp, f0);
+    expect(neighbor(f, f.clips.a!, "end")?.id).toBe("b");
+    expect(neighbor(f, f.clips.b!, "start")?.id).toBe("a");
+    expect(neighbor(f, f.clips.c!, "end")).toBeNull();
+    f = joinOps(f, f.clips.a!, "new").reduce(applyOp, f);
+    expect(seqs(f)).toBe(seqs(f0));
+  });
+  it("cuts a sound in two sounds, and joined again it is one", () => {
+    const f0 = film();
+    let f = cutOps(f0, f0.clips.snd!, 7, "q2", "x").reduce(applyOp, f0);
+    expect(row(f, "s")).toBe("snd@4x3 x@7x9");
+    expect(f.clips.x!.sound!.from).toBeCloseTo(0.5 + 3 / 12);
+    expect(f.clips.x!.sound!.gains).toEqual([]);
+    expect(seqs(f, "s")).toBe("snd:- x:-");
+    f = joinOps(f, f.clips.snd!, "new").reduce(applyOp, f);
+    expect(row(f, "s")).toBe("snd@4x12");
+    expect(f.clips.snd!.sound!.gains).toEqual([0.1, 0.2, 0.3]);
+  });
+  it("joins two different sounds as one sequence of two, trimmed at its ends", () => {
+    let f = applyOp(film(), { type: "clip.place", clips: [clip("other", "s", 16, 4, { sound: { ref: { ...ref, original: "snd2" }, from: 0 } })] });
+    f = joinOps(f, f.clips.snd!, "both").reduce(applyOp, f);
+    expect(seqs(f, "s")).toBe("snd:both other:both");
+    expect(trim(f, "snd", "end", -2).clips.other!.length).toBe(2);
+    expect(trim(f, "other", "start", 1).clips.snd!.start).toBe(5);
+    expect(slipRoom(f, f.clips.snd!)).toEqual({ min: 0, max: 0 });
   });
 });

@@ -3564,3 +3564,25 @@ input[type="range"] {
 .tl-trim-ghost.stretch {
   border-style: dashed;
 }
+
+/* Asked in the timeline after a move left two sequences touching. */
+.timeline-wrap {
+  position: relative;
+}
+
+.tl-ask {
+  position: absolute;
+  z-index: 20;
+  top: 6px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: var(--panel-2);
+  border: 1px solid var(--accent);
+  box-shadow: 0 4px 16px rgb(0 0 0 / 0.4);
+  font-size: 13px;
+}

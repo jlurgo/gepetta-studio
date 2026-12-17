@@ -45,7 +45,8 @@ const cellsOf = (clips: Clip[]) => clips.reduce((n, c) => n + c.length, 0);
  * of sight (a sound: than the sound itself), nor over its neighbors.
  */
 export function trimRoom(film: FilmState, clip: Clip, edge: Edge): { min: number; max: number } {
-  const run = sequenceRun(film, clip);
+  clip = edgePiece(film, clip, edge);
+  const run = clip.sound ? [clip] : sequenceRun(film, clip);
   const start = run[0]!.start;
   const end = clipEnd(run.at(-1)!);
   const row = trackClips(film, clip.track);
@@ -70,6 +71,7 @@ export function trimRoom(film: FilmState, clip: Clip, edge: Edge): { min: number
  * when the edge is moved out again. The rest of the sequence stays where it is.
  */
 export function trimOps(film: FilmState, clip: Clip, edge: Edge, by: number): Op[] {
+  clip = edgePiece(film, clip, edge);
   const room = trimRoom(film, clip, edge);
   by = Math.max(room.min, Math.min(room.max, Math.round(by)));
   if (!by) return [];
@@ -168,6 +170,8 @@ function cut(pieces: Clip[], from: number, count: number): Clip[] {
  * (positive: to the right, what was hidden before its start comes in).
  */
 export function slipRoom(film: FilmState, clip: Clip): { min: number; max: number } {
+  // Sounds joined in a sequence are slid one by one (each picked on its own), not all at once.
+  if (clip.sound && sequenceRun(film, clip).length > 1) return { min: 0, max: 0 };
   if (clip.sound) {
     const fps = film.settings.fps / soundRate(clip);
     const after = Math.max(0, Math.ceil((clip.sound.ref.duration - clip.sound.from) * fps - 1e-6) - clip.length);
@@ -227,7 +231,8 @@ export const SOUND_RATES = { min: 0.25, max: 4 } as const;
  * sound gets no slower nor faster than SOUND_RATES.
  */
 export function stretchRoom(film: FilmState, clip: Clip, edge: Edge): { min: number; max: number } {
-  const run = sequenceRun(film, clip);
+  clip = edgePiece(film, clip, edge);
+  const run = clip.sound ? [clip] : sequenceRun(film, clip);
   const start = run[0]!.start;
   const end = clipEnd(run.at(-1)!);
   const row = trackClips(film, clip.track);
@@ -253,6 +258,7 @@ export function stretchRoom(film: FilmState, clip: Clip, edge: Edge): { min: num
  * there is room again); a sound plays faster or slower, and so higher or lower.
  */
 export function stretchOps(film: FilmState, clip: Clip, edge: Edge, by: number): Op[] {
+  clip = edgePiece(film, clip, edge);
   const room = stretchRoom(film, clip, edge);
   by = Math.max(room.min, Math.min(room.max, Math.round(by)));
   if (!by) return [];
@@ -286,4 +292,87 @@ export function stretchOps(film: FilmState, clip: Clip, edge: Edge, by: number):
     else skipped.push({ after: all[i - 1]?.id ?? null, clip: c });
   });
   return [{ type: "clip.remove", ids: before.map((c) => c.id) }, { type: "clip.place", clips: run, label: "Comprimir o expandir secuencia" }, stashOp(film, key, { skipped })];
+}
+
+/** Of sounds joined in a sequence, the one at an edge (trimming or stretching the sequence there is trimming or stretching it). */
+function edgePiece(film: FilmState, clip: Clip, edge: Edge): Clip {
+  if (!clip.sound || !clip.seq) return clip;
+  const run = sequenceRun(film, clip);
+  return edge === "end" ? run.at(-1)! : run[0]!;
+}
+
+/**
+ * Cuts the clip's sequence in two at `cell` (inside it): what is from there
+ * on becomes another sequence, `seq`. A picture or a sound across the cut is
+ * split, its second part being `id`.
+ */
+export function cutOps(film: FilmState, clip: Clip, cell: number, seq: string, id: string): Op[] {
+  const run = sequenceRun(film, clip);
+  if (cell <= run[0]!.start || cell >= clipEnd(run.at(-1)!)) return [];
+  const ops: Op[] = [];
+  const after = run.filter((c) => c.start >= cell).map((c) => c.id);
+  const across = run.find((c) => c.start < cell && clipEnd(c) > cell);
+  // On its own from the cut on, a sound needs no sequence (it is one); pictures do.
+  const loose = !!clip.sound && after.length + (across ? 1 : 0) === 1;
+  if (across) {
+    const by = cell - across.start;
+    const { seq: _, ...rest } = clipFrom(across, by, film.settings.fps);
+    ops.push({ type: "clip.update", id: across.id, patch: { length: by } });
+    ops.push({ type: "clip.place", clips: [{ ...rest, ...(!loose && { seq }), id, start: cell, length: across.length - by }], label: "Cortar la secuencia" });
+  }
+  for (const other of after) ops.push({ type: "clip.update", id: other, patch: { seq: loose ? undefined : seq } });
+  // What was hidden past the end goes with the second part.
+  const key = sequenceKey(clip);
+  const stash = film.stash?.[key];
+  if (stash?.tail.length) {
+    ops.push(stashOp(film, key, { tail: [] }));
+    ops.push({ type: "seq.stash", seq: loose ? (across ? id : after[0]!) : seq, stash: { head: [], tail: stash.tail } });
+  }
+  return ops;
+}
+
+/**
+ * The sequence right before or right after the clip's in its track, touching
+ * it and of its kind (pictures with pictures, sound with sound): its clip at
+ * that side, to join them. None: null.
+ */
+export function neighbor(film: FilmState, clip: Clip, side: Edge): Clip | null {
+  const run = sequenceRun(film, clip);
+  const row = trackClips(film, clip.track);
+  const other = side === "end" ? row.find((c) => c.start === clipEnd(run.at(-1)!)) : row.find((c) => clipEnd(c) === run[0]!.start);
+  return other && !!other.sound === !!clip.sound ? other : null;
+}
+
+/**
+ * Joins the clip's sequence with the one right after it (see neighbor) in
+ * one: the first one's, or `seq` when it had none. A sound cut in two that is
+ * whole again becomes one sound. What each hid where they meet is let go.
+ */
+export function joinOps(film: FilmState, clip: Clip, seq: string): Op[] {
+  const next = neighbor(film, clip, "end");
+  if (!next) return [];
+  const first = sequenceRun(film, clip);
+  const second = sequenceRun(film, next);
+  const a = first.at(-1)!;
+  const b = second[0]!;
+  const ops: Op[] = [];
+  const { fps } = film.settings;
+  const whole = a.sound && b.sound && a.sound.ref.original === b.sound.ref.original && soundRate(a) === soundRate(b) && Math.abs(a.sound.from + (a.length * soundRate(a)) / fps - b.sound.from) < 0.5 / fps;
+  const to = clip.seq ?? (whole && first.length === 1 && second.length === 1 ? undefined : seq);
+  if (whole) {
+    // The two halves of one sound: one clip again, each cell with its volume and speaker.
+    const sound = { ...a.sound! };
+    for (const what of ["gains", "pans"] as const) {
+      const fill = what === "gains" ? 1 : 0;
+      if (a.sound![what] || b.sound![what]) sound[what] = [...Array.from({ length: a.length }, (_, i) => a.sound![what]?.[i] ?? fill), ...(b.sound![what] ?? [])];
+    }
+    ops.push({ type: "clip.remove", ids: [b.id] }, { type: "clip.update", id: a.id, patch: { length: a.length + b.length, sound } });
+  }
+  for (const c of [...first, ...second]) if (!(whole && c.id === b.id) && c.seq !== to) ops.push({ type: "clip.update", id: c.id, patch: { seq: to } });
+  const keys = [sequenceKey(clip), sequenceKey(next)];
+  const head = film.stash?.[keys[0]!]?.head ?? [];
+  const tail = film.stash?.[keys[1]!]?.tail ?? [];
+  for (const k of keys) if (film.stash?.[k] && k !== to) ops.push({ type: "seq.stash", seq: k, stash: null });
+  if (to && (head.length || tail.length || film.stash?.[to])) ops.push({ type: "seq.stash", seq: to, stash: head.length || tail.length ? { head, tail } : null });
+  return ops;
 }
