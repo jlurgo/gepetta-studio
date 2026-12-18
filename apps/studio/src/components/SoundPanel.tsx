@@ -148,7 +148,7 @@ export function SoundDetails({ clip: picked }: { clip: Clip | null }) {
       <SequenceCuts clip={clip} />
       <AlignSound clip={clip} />
       <p className="hint">
-        Cada celda es un pedacito del sonido: ⌫ saca el de la celda, la barra mete silencio, Ctrl + X / C / V lo cortan, copian y pegan, y arrastrando el borde se alarga o se
+        Cada celda es un pedacito del sonido: ⌫ saca el de la celda de antes (Supr, el de esta), la barra mete silencio, Ctrl + X / C / V lo cortan, copian y pegan, y arrastrando el borde se alarga o se
         acorta.
       </p>
     </div>

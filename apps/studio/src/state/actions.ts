@@ -507,31 +507,22 @@ export function deleteSelected() {
 }
 
 /**
- * Backspace / Delete, as when writing: takes the cell at the cursor out of its
- * track (what comes after moves one earlier). An empty cell, or the one a
- * camera is shooting to, takes out the one before instead and goes there,
- * taking the camera along (so the next photo replaces the one taken out).
- * Picked strokes, columns or several pictures picked go as before.
+ * Backspace and Delete, as when writing: Backspace takes out the cell before
+ * the cursor and goes there (a camera shooting to the cursor's cell comes
+ * along, so the next photo replaces the one taken out); Delete (`forward`)
+ * takes out the cell at the cursor, which stays. What comes after moves one
+ * earlier. Picked strokes, columns or several pictures picked go as before.
  */
-export function deleteBack() {
+export function deleteBack(forward = false) {
   const { film, cursor, selection } = useEditor.getState();
   if (!film) return;
   const span = spanCells();
   if (span) return removeCells(span.tracks, span.start, span.end - span.start);
   const here = clipAt(film, cursor.track, cursor.cell);
   if (pickedStrokes(film) || useEditor.getState().columns || selection.some((id) => id !== here?.id)) return deleteSelected();
-  const camera = useCamera.getState();
   // A linked group's tracks lose the cell together.
   const tracks = reach(film, [cursor.track]);
-  const shooting = camera.rigs.filter((r) => {
-    const t = camera.targetOf(r);
-    return tracks.includes(t.track) && t.cell === cursor.cell;
-  });
-  // An empty cell of the film goes itself (even with a camera aiming there). Past the end (the next
-  // cell), or on the photo a camera just shot over, ⌫ takes the one before, as typing.
-  const empty = !tracks.some((t) => clipAt(film, t, cursor.cell));
-  const back = empty ? cursor.cell >= film.length : shooting.length > 0;
-  const cell = back ? cursor.cell - 1 : cursor.cell;
+  const cell = forward ? cursor.cell : cursor.cell - 1;
   if (cell < 0) return;
   const ops = shrinkEnd(film, tracks.flatMap((t) => removeCellOps(film, t, cell)), 1);
   if (!ops.length) return;
