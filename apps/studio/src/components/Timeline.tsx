@@ -1093,9 +1093,7 @@ export function Timeline() {
     const hit = p.track ? clipAt(film!, p.track.id, p.cell)?.id : undefined;
     if (hit && film!.clips[hit]?.sound) {
       // The whole sound, every part of it (to move it, or to see and change all of it).
-      useEditor.getState().setSpan(null);
-      useEditor.getState().setSelection(sequenceRun(film!, film!.clips[hit]!).map((c) => c.id));
-      useLayers.getState().showClip(film!.clips[hit]!.track);
+      pickSequence(film!.clips[hit]!);
       return;
     }
     if (!p.track || hit) return;

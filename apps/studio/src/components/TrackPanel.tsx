@@ -421,11 +421,33 @@ export function DetailPanel() {
     return !!s.film && !!at && soundCell(s.film, at, s.cursor.cell);
   });
 
+  // The sound a sequence of sound is seen by: its part at the cursor, or else its first one.
+  const soundSeq = useEditor((s) => {
+    if (!s.film || !seqId) return null;
+    const here = clipAt(s.film, s.cursor.track, s.cursor.cell);
+    if (here?.sound && here.seq === seqId) return here;
+    let first: Clip | null = null;
+    for (const id in s.film.clips) {
+      const c = s.film.clips[id]!;
+      if (c.seq === seqId && c.sound && (!first || c.start < first.start)) first = c;
+    }
+    return first;
+  });
+
   // Undo can remove the selected track.
   useEffect(() => {
     if (trackId && !track) useLayers.getState().select(null);
   }, [trackId, track]);
 
+  if (detail === "sequence" && seqId && soundSeq) {
+    // A sound in parts is a sequence too: its details are a sound's.
+    return (
+      <div className="layers-panel">
+        <h3>Sonido</h3>
+        <SoundDetails clip={soundSeq} />
+      </div>
+    );
+  }
   if (detail === "sequence" && seqId) {
     return (
       <div className="layers-panel">
