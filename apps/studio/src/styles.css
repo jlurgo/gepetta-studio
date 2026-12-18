@@ -3153,6 +3153,13 @@ input[type="range"] {
   padding: 0 0 1px;
 }
 
+/* What a microphone is recording, growing over the cells it fills. */
+.tl-mic-rec {
+  position: absolute;
+  pointer-events: none;
+  z-index: 3;
+}
+
 .tl-mic.off {
   opacity: 0.5;
   border-style: dashed;

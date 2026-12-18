@@ -381,6 +381,50 @@ function pickMime(): string | undefined {
  * play; the microphones record its sound, each into its own sound track from
  * that same cell, and `start` starts the cameras once they are recording.
  */
+// -- what is being recorded, to draw it as it comes ------------------------------
+
+/** How loud each recording microphone was at each moment (performance.now(), 0–1), while it records. */
+const waves = new Map<string, { at: number[]; peak: number[] }>();
+let waveTimer: number | undefined;
+
+function sampleWaves(on: boolean) {
+  clearInterval(waveTimer);
+  waveTimer = undefined;
+  waves.clear();
+  if (!on) return;
+  const data = new Float32Array(1024);
+  waveTimer = window.setInterval(() => {
+    const now = performance.now();
+    for (const take of useMics.getState().recording?.takes ?? []) {
+      const live = lives.get(take.micId);
+      if (!live) continue;
+      live.analyser.getFloatTimeDomainData(data);
+      let m = 0;
+      for (const v of data) m = Math.max(m, Math.abs(v));
+      let wave = waves.get(take.micId);
+      if (!wave) waves.set(take.micId, (wave = { at: [], peak: [] }));
+      wave.at.push(now);
+      wave.peak.push(Math.min(1, m));
+    }
+  }, 20);
+}
+
+/**
+ * What a microphone has recorded so far, by cell: how many cells from its own
+ * (with a fraction), and its loudness at moments along them (`x` in cells).
+ * Null when it is not recording.
+ */
+export function recordedSoFar(micId: string, fps: number): { cells: number; x: number[]; peak: number[] } | null {
+  const rec = useMics.getState().recording;
+  const take = rec?.takes.find((t) => t.micId === micId);
+  if (!rec || !take) return null;
+  // The film reaches this microphone's cell a while after it starts playing.
+  const from = rec.playedAt + ((take.target.cell - rec.startCell) / fps) * 1000;
+  const wave = waves.get(micId);
+  const cellOf = (t: number) => ((t - from) / 1000) * fps;
+  return { cells: Math.max(0, cellOf(performance.now())), x: (wave?.at ?? []).map(cellOf), peak: wave?.peak ?? [] };
+}
+
 export async function startRecording(only?: string, video?: { cell: number; start(): void; stop(): void }) {
   const { film } = useEditor.getState();
   if (!film || useMics.getState().recording) return video?.start();
@@ -409,6 +453,7 @@ export async function startRecording(only?: string, video?: { cell: number; star
   );
   const startCell = Math.min(...takes.map((t) => t.target.cell));
   const playedAt = performance.now();
+  sampleWaves(true);
   if (video) {
     useMics.setState({ recording: { startCell, playedAt, takes, video: { stop: video.stop } } });
     video.start();
@@ -429,6 +474,7 @@ export async function stopRecording() {
   const rec = useMics.getState().recording;
   if (!rec) return;
   useMics.setState({ recording: null });
+  sampleWaves(false);
   if (rec.video) rec.video.stop();
   else useEditor.getState().stop();
   const blobs = await Promise.all(

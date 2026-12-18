@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useEditor } from "../state/editor";
 import {
+  recordedSoFar,
   type Mic,
   addMic,
   micAnalyser,
@@ -21,6 +22,54 @@ import { usePaint } from "../state/paint";
 import { useLayers } from "../state/layers";
 import { Icon } from "./Icon";
 import { Section } from "./Section";
+
+/**
+ * What a microphone is recording, over the cells it fills from its own one on:
+ * it grows as the film goes, with the wave of what came in.
+ */
+export function MicRecording({ id, color, fps, cw, left, top, height }: { id: string; color: string; fps: number; cw: number; left: number; top: number; height: number }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    const canvas = ref.current;
+    if (!canvas) return;
+    const dpr = window.devicePixelRatio || 1;
+    const ctx = canvas.getContext("2d")!;
+    let raf = 0;
+    const step = () => {
+      raf = requestAnimationFrame(step);
+      const got = recordedSoFar(id, fps);
+      const width = Math.min(16000 / dpr, Math.max(0, (got?.cells ?? 0) * cw));
+      // In whole cells ahead, not to resize it at every step.
+      const room = Math.ceil((width + 1) / (cw * 8)) * cw * 8;
+      if (canvas.width !== Math.round(room * dpr) || canvas.height !== Math.round(height * dpr)) {
+        canvas.width = Math.round(room * dpr);
+        canvas.height = Math.round(height * dpr);
+        canvas.style.width = `${room}px`;
+      }
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, room, height);
+      if (!got || width <= 0) return;
+      ctx.fillStyle = color;
+      ctx.globalAlpha = 0.22;
+      ctx.fillRect(0, 2, width, height - 4);
+      // Each cell apart, as the ones it will leave.
+      ctx.globalAlpha = 0.5;
+      for (let c = 1; c * cw < width; c++) ctx.fillRect(c * cw - 0.5, 2, 1, height - 4);
+      ctx.globalAlpha = 1;
+      const mid = height / 2;
+      const bar = Math.max(1, Math.min(3, cw / 4));
+      for (let k = 0; k < got.x.length; k++) {
+        const x = got.x[k]! * cw;
+        if (x < 0 || x > width) continue;
+        const h = Math.max(1, Math.sqrt(got.peak[k]!) * (height - 6));
+        ctx.fillRect(x - bar / 2, mid - h / 2, bar, h);
+      }
+    };
+    step();
+    return () => cancelAnimationFrame(raf);
+  }, [id, color, fps, cw, height]);
+  return <canvas ref={ref} className="tl-mic-rec" style={{ left, top, height }} />;
+}
 
 /**
  * What a microphone hears now, as bars from low (left) to high (right)

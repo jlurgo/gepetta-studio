@@ -11,7 +11,7 @@ import { peaksNow, useSoundPeaks } from "../media/sound";
 import { sampleSpectrum, spectrumImage, spectrumNow, useSpectra } from "../media/spectrum";
 import { useSound } from "../state/sound";
 import { type Mic, cancelPickingMic, micColor, micLabel, pickMic, setMicTarget, useMics } from "../state/mics";
-import { MicLive } from "./MicPanel";
+import { MicLive, MicRecording } from "./MicPanel";
 import { renameGroup, setLinked, toggleGroup, useGroups } from "../state/groups";
 import { playbackCell, useEditor } from "../state/editor";
 import { updateTrack, useLayers } from "../state/layers";
@@ -326,6 +326,7 @@ export function Timeline() {
   const picking = useCamera((s) => s.picking);
   const mics = useMics((s) => s.mics);
   const micPicking = useMics((s) => s.picking);
+  const recordingMics = useMics((s) => !!s.recording);
   const span = useEditor((s) => s.span);
   const collapsed = useGroups((s) => s.collapsed);
   const picked = useGroups((s) => s.picked);
@@ -1632,6 +1633,14 @@ export function Timeline() {
               }),
             )}
 
+            {/* While they record: the cells each one fills, with its wave, as it goes. */}
+            {recordingMics &&
+              mics.map((m, i) =>
+                rowOf(m.target.track) < 0 ? null : (
+                  <MicRecording key={`rec-${m.id}`} id={m.id} color={micColor(i)} fps={film.settings.fps} cw={cw} left={m.target.cell * cw + lapX(laps[0] ?? 0)} top={topOf(m.target.track)} height={heightOf(m.target.track)} />
+                ),
+              )}
+
             {/* Dragging a camera's live cell: where it would go. */}
             {gesture?.kind === "live" && gesture.moved && gesture.to && (
               <div
@@ -1726,7 +1735,7 @@ function MicPickingBar({ index, mic, color }: { index: number; mic: Mic; color: 
         {index + 1}
       </span>
       <span>
-        Tocá la celda donde graba <strong>{micLabel(mic)}</strong> (en un track de sonido; si no, se hace uno arriba)
+        Tocá la celda donde graba <strong>{micLabel(mic)}</strong> (cualquiera, en cualquier track: graba desde ahí, sobre lo que haya)
       </span>
       <button className="btn small" onClick={cancelPickingMic}>
         Cancelar (Esc)
