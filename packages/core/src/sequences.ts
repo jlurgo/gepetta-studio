@@ -2,6 +2,11 @@ import { type Clip, type ClipId, type FilmState, type Transform2D } from "./mode
 import type { Op } from "./ops";
 
 /** The pictures of a sequence, in time order. */
+/** The name of a sequence, from its clips: the one given to it, or a sound's own; none for pictures not named. */
+export function sequenceTitle(clips: readonly Clip[]): string {
+  return clips.find((c) => c.seqName)?.seqName ?? (clips[0]?.sound ? clips[0].name : "");
+}
+
 export function sequenceClips(film: FilmState, seq: string): Clip[] {
   return Object.values(film.clips)
     .filter((c) => c.seq === seq)

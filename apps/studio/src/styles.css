@@ -2967,9 +2967,9 @@ input[type="range"] {
 .tl-seq {
   position: absolute;
   z-index: 5;
-  height: 7px;
+  height: 13px;
   /* Over the bottom of its pictures; a dark line sets it apart from them. */
-  margin-top: -7px;
+  margin-top: -13px;
   border-radius: 0 0 5px 5px;
   box-shadow: 0 -1px 0 rgb(0 0 0 / 0.65);
   cursor: grab;
@@ -2977,8 +2977,31 @@ input[type="range"] {
 
 .tl-seq:hover,
 .tl-seq.shown {
-  height: 9px;
-  margin-top: -9px;
+  height: 15px;
+  margin-top: -15px;
+}
+
+/* The sequence's name, along its bar. */
+.tl-seq-name {
+  position: absolute;
+  left: 11px;
+  right: 11px;
+  top: 0;
+  bottom: 0;
+  font-size: 9.5px;
+  line-height: 13px;
+  font-weight: 600;
+  color: #fff;
+  text-shadow: 0 0 2px rgb(0 0 0 / 0.9), 0 1px 1px rgb(0 0 0 / 0.7);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+}
+
+.tl-seq:hover .tl-seq-name,
+.tl-seq.shown .tl-seq-name {
+  line-height: 15px;
 }
 
 .tl-seq.moving {

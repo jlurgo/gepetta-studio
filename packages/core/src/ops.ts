@@ -53,7 +53,7 @@ export type Op =
   /** Moves a group's tracks together, to `index` among the other tracks (0 = bottom), as track.move does with one. */
   | { type: "group.move"; id: GroupId; index: number };
 
-export type ClipPatch = Partial<Pick<Clip, "name" | "visible" | "opacity" | "transform" | "length" | "media" | "look" | "fade" | "seq" | "sound" | "keys">>;
+export type ClipPatch = Partial<Pick<Clip, "name" | "visible" | "opacity" | "transform" | "length" | "media" | "look" | "fade" | "seq" | "seqName" | "sound" | "keys">>;
 export type StrokePatch = Partial<Omit<Stroke, "id" | "tool" | "layer">>;
 export type TrackPatch = Partial<Pick<Track, "name" | "visible" | "opacity" | "transform" | "exported" | "pan" | "voice" | "duck" | "effects">> & {
   /** null: out of every group. */

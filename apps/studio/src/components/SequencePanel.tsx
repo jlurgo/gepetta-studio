@@ -1,7 +1,8 @@
+import { useState } from "react";
 import { SequenceCuts } from "./SequenceCuts";
 import { CurveBar, useCurveOf } from "./CurvePicker";
 import { PICTURE_CURVES } from "@gepetta/core";
-import { type Clip, interpolateOps, relayOps, sequenceClips, setSequenceOps } from "@gepetta/core";
+import { type Clip, interpolateOps, relayOps, sequenceClips, sequenceTitle, setSequenceOps } from "@gepetta/core";
 import { useEditor } from "../state/editor";
 import { useLayers } from "../state/layers";
 import { commitShot, shotOf, useShotPreview } from "../state/shot";
@@ -19,7 +20,24 @@ export function sequenceColor(seq: string): string {
 /** How a sequence is called: after its first picture, with how many it has. */
 export function sequenceName(clips: Clip[]): string {
   const first = clips[0];
-  return first ? `${first.name} · ${clips.length} ${clips.length === 1 ? "imagen" : "imágenes"}` : "Secuencia";
+  return first ? `${sequenceTitle(clips) || first.name} · ${clips.length} ${clips.length === 1 ? "imagen" : "imágenes"}` : "Secuencia";
+}
+
+/** The sequence's name: shown on its bar in the timeline. */
+function SequenceNameField({ clips }: { clips: Clip[] }) {
+  const named = sequenceTitle(clips);
+  const [name, setName] = useState(named);
+  const keep = () => {
+    const next = name.trim();
+    if (next === named) return;
+    useEditor.getState().commit(clips.map((c) => ({ type: "clip.update" as const, id: c.id, patch: { seqName: next || undefined } })), next ? `Secuencia «${next}»` : "Sacarle el nombre a la secuencia");
+  };
+  return (
+    <label className="control">
+      <span>Nombre</span>
+      <input type="text" value={name} placeholder="Sin nombre" onChange={(e) => setName(e.target.value)} onBlur={keep} onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()} />
+    </label>
+  );
 }
 
 /** A way from a picture (or several) to its sequence's details. */
@@ -60,6 +78,7 @@ export function SequencePanel({ seq }: { seq: string }) {
       <p className="seq-title">
         <span className="seq-dot" /> <strong>{sequenceName(clips)}</strong>
       </p>
+      <SequenceNameField key={`${seq}:${sequenceTitle(clips)}`} clips={clips} />
       <p className="hint">
         Celdas {first.start + 1}–{last.start + last.length} · {tracks.join(", ")}
       </p>

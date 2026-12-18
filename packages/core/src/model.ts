@@ -118,6 +118,8 @@ export interface Clip {
    * drawing), changed together from the sequence's details.
    */
   seq?: string;
+  /** The name given to its sequence (its pictures have it; the first one that does names it). */
+  seqName?: string;
   /** What of it is a control point of its sequence's curves (see CurveVar): held, while the pictures between two follow. */
   keys?: string[];
   /**

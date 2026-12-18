@@ -1,4 +1,4 @@
-import { type CellIndex, type Clip, type ClipId, type Edge, CURVE_RANGE, type CurvePoint, type CurveVar, curvePoints, removePointOps, setPointOps, withPoint, clipAt, soundRate, soundTime, sequenceRun, slipOps, slipRoom, stretchOps, stretchRoom, trackClips, trimOps, trimRoom, type GroupId, type Op, PEAKS_PER_SECOND, type TimelineRow, type Track, type TrackId, cellGain, cellIndex, groupTracks, groupWithin, timelineRows, clipEnd, composeTransforms, columnsContain, fadeAt, extendColumns, playedCell, stackAt, toggleColumns, holdsSound, holdsPictures, runAt } from "@gepetta/core";
+import { type CellIndex, type Clip, type ClipId, type Edge, CURVE_RANGE, type CurvePoint, type CurveVar, curvePoints, removePointOps, setPointOps, withPoint, clipAt, soundRate, soundTime, sequenceRun, slipOps, slipRoom, stretchOps, stretchRoom, trackClips, trimOps, trimRoom, type GroupId, type Op, PEAKS_PER_SECOND, type TimelineRow, type Track, type TrackId, cellGain, cellIndex, groupTracks, groupWithin, timelineRows, clipEnd, composeTransforms, columnsContain, fadeAt, extendColumns, playedCell, stackAt, toggleColumns, holdsSound, holdsPictures, runAt, sequenceTitle } from "@gepetta/core";
 import { CURVE_LABELS, curveClip, useCurve } from "../state/curve";
 import { cutAtCursor, joinWith } from "../state/sequences";
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -1452,7 +1452,6 @@ export function Timeline() {
                             <CellCanvas filmId={filmId} film={film.settings} items={[clipItem(t, c, cell)]} />
                           </div>
                         ))}
-                    {c.sound && !joinedBefore && cw * length >= 60 && <span className="tl-sound-name">{c.name}</span>}
                     {!c.sound && length > 1 && cw * length >= 40 && <span className="tl-len">×{length}</span>}
                     {/* Pictures of one sequence: a bar of its color under them, joined from one to the next. */}
                     {/* A sound's edges trim it; a picture's make it last more or less. */}
@@ -1476,7 +1475,7 @@ export function Timeline() {
             {/* A sequence (pictures made together, or a sound): one bar of its color under all of it, to take it whole; its ends trim it. */}
             {laps.map((lap) =>
               tracks.map((t) => {
-                const bars: { key: string; first: Clip; start: number; end: number; whole: [boolean, boolean] }[] = [];
+                const bars: { key: string; first: Clip; name: string; start: number; end: number; whole: [boolean, boolean] }[] = [];
                 for (const c of visibleClips(t, lap)) {
                   if (!c.seq && !c.sound) continue;
                   const ends = c.seq ? runEnds.get(c.id) : { first: true, last: true };
@@ -1484,7 +1483,8 @@ export function Timeline() {
                   if (last && c.seq && last.first.seq === c.seq && last.end === c.start && !ends?.first) {
                     last.end = clipEnd(c);
                     last.whole[1] = !!ends?.last;
-                  } else bars.push({ key: c.id, first: c, start: c.start, end: clipEnd(c), whole: [!!ends?.first, !!ends?.last] });
+                    last.name ||= sequenceTitle([c]);
+                  } else bars.push({ key: c.id, first: c, name: sequenceTitle([c]), start: c.start, end: clipEnd(c), whole: [!!ends?.first, !!ends?.last] });
                 }
                 const stop = { onPointerDown: (e: React.PointerEvent) => e.stopPropagation(), onPointerUp: (e: React.PointerEvent) => e.stopPropagation(), onDoubleClick: (e: React.MouseEvent) => e.stopPropagation() };
                 const marks: React.ReactNode[] = [];
@@ -1542,6 +1542,7 @@ export function Timeline() {
                       style={{ left: (moving?.left ?? b.start * cw + lapX(lap)) + 1, width: (b.end - b.start) * cw - 2, top: (moving?.top ?? topOf(t.id)) + TRACK_H, background: sequenceColor(c.seq ?? c.id) }}
                       title="Secuencia: un clic la elige entera, arrastrando se mueve"
                     >
+                      {b.name && (b.end - b.start) * cw >= 40 && <span className="tl-seq-name">{b.name}</span>}
                       {roomy && b.whole[0] && <span className="tl-trim start" data-trim="start" title="Recortar el comienzo (con Alt: comprimir o expandir)" />}
                       {roomy && b.whole[1] && <span className="tl-trim end" data-trim="end" title="Recortar el final (con Alt: comprimir o expandir)" />}
                       {roomy && b.whole[0] && <span className="tl-stretch start" data-stretch="start" style={{ bottom: TRACK_H - 16 }} title="Comprimir o expandir desde el comienzo" />}
