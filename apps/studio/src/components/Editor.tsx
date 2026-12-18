@@ -109,7 +109,7 @@ function useShortcuts() {
       else if (e.key === "Home" || e.key === "End") moveToEdge(e.key === "Home" ? "start" : "end", e.shiftKey);
       else if (e.key === "ArrowUp") moveRow("up", e.shiftKey);
       else if (e.key === "ArrowDown") moveRow("down", e.shiftKey);
-      else if (e.key === "Delete" || e.key === "Backspace") deleteBack(e.key === "Delete");
+      else if (e.key === "Delete" || e.key === "Backspace") deleteBack(e.key === "Delete" || e.shiftKey); // ⇧ + ⌫: as Delete, for keyboards without one (a Mac's)
       else if (key === "d") duplicateSelected();
       else if (/^[1-9]$/.test(e.key) && useCamera.getState().rigs[Number(e.key) - 1]) {
         // Camera 1, 2…: its photos go to the cell under the pointer in the timeline (or the cursor's).
@@ -397,7 +397,7 @@ function Transport() {
             <button className="icon-btn" onClick={duplicateSelected} title="Repetir a continuación (D)">
               <Icon name="copy" />
             </button>
-            <button className="icon-btn danger" onClick={deleteSelected} title="Borrar la imagen y dejar la celda vacía (Supr o ⌫ la sacan y corren lo que sigue: ⌫ te deja en la de antes, Supr en la que sigue)">
+            <button className="icon-btn danger" onClick={deleteSelected} title="Borrar la imagen y dejar la celda vacía (Supr o ⌫ la sacan y corren lo que sigue: ⌫ te deja en la de antes; Supr, o ⇧ + ⌫, en la que sigue)">
               <Icon name="trash" />
             </button>
             {selection.length > 1 && <span className="hint">{selection.length} imágenes</span>}
