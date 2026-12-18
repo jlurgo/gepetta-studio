@@ -3,6 +3,7 @@ import { create } from "zustand";
 import { ingestSound } from "../media/sound";
 import { newTrackOp } from "./actions";
 import { runTask, useBusy } from "./busy";
+import { recallCell, rememberCell } from "./liveCells";
 import { type GridCursor, useEditor } from "./editor";
 
 /**
@@ -265,9 +266,24 @@ function freeTarget(taken: TrackId[], named?: string): GridCursor {
   return { track: track?.id ?? "", cell: cursor.cell };
 }
 
-/** Opens one more microphone, in a sound track of its own (a new one if needed), and makes it the one shown. */
+/** What a microphone's live cell is remembered by in a film: its input, and which of the ones open on that input. */
+function micKey(mics: Pick<Mic, "deviceId" | "channel">[], index: number): string {
+  const mic = mics[index]!;
+  const same = mics.slice(0, index).filter((m) => m.deviceId === mic.deviceId && m.channel === mic.channel).length;
+  return `mic:${mic.deviceId ?? "default"}:${mic.channel ?? "all"}:${same}`;
+}
+
+/** Where a microphone's live cell was in this film, when that track is still there. */
+function recalled(mics: Pick<Mic, "deviceId" | "channel">[], index: number): GridCursor | null {
+  const { filmId, film } = useEditor.getState();
+  const at = filmId && film ? recallCell(filmId, micKey(mics, index)) : null;
+  return at && film!.tracks.some((t) => t.id === at.track) ? { track: at.track, cell: Math.min(at.cell, film!.length) } : null;
+}
+
+/** Opens one more microphone, where it was in this film or else in a sound track of its own (a new one if needed), and makes it the one shown. */
 export async function addMic(deviceId: string | null, channel: number | null = null, settings: MicSettings = DEFAULT_MIC) {
-  const target = freeTarget(useMics.getState().mics.map((m) => m.target.track));
+  const open0 = useMics.getState().mics;
+  const target = recalled([...open0, { deviceId, channel }], open0.length) ?? freeTarget(open0.map((m) => m.target.track));
   if (!target.track && useEditor.getState().film) {
     const name = `Micrófono ${useMics.getState().mics.length + 1}`;
     const made = newTrackOp(name, { kind: "sound" });
@@ -297,8 +313,8 @@ export async function startMics() {
   if (!prefs.length) return;
   const taken: TrackId[] = [];
   const mics = prefs.map((p, i): Mic => {
-    // The track made for it last time, when the film has it.
-    const target = freeTarget(taken, `Micrófono ${i + 1}`);
+    // Where it was in this film; or else the track made for it last time, when the film has it.
+    const target = recalled(prefs, i) ?? freeTarget(taken, `Micrófono ${i + 1}`);
     taken.push(target.track);
     return { id: newId(), ...p, channels: 1, target, opening: true, error: null };
   });
@@ -538,3 +554,13 @@ export async function stopRecording() {
 export function toggleRecording() {
   void (useMics.getState().recording ? stopRecording() : startRecording());
 }
+
+// The film keeps where each microphone's live cell is (see liveCells).
+useMics.subscribe((state, prev) => {
+  if (state.mics === prev.mics) return;
+  const { filmId, film } = useEditor.getState();
+  if (!filmId || !film) return;
+  state.mics.forEach((m, i) => {
+    if (film.tracks.some((t) => t.id === m.target.track)) rememberCell(filmId, micKey(state.mics, i), m.target);
+  });
+});

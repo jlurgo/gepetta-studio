@@ -11,6 +11,7 @@ import type { CameraSetup } from "../storage";
 import { useBusy } from "./busy";
 import { type GridCursor, useEditor } from "./editor";
 import { useFocusProbes } from "./focusProbes";
+import { recallCell, rememberCell } from "./liveCells";
 
 /**
  * Cameras in use. Each one is a tool with its own target (a track and a cell)
@@ -462,6 +463,14 @@ export const useCamera = create<CameraState>((set, get) => {
     return label ? `${source.kind}:${label}` : null;
   }
 
+  /** The film keeps where a camera's live cell is (see liveCells), to put it back there next time. */
+  function remember(rigId: string) {
+    const r = rig(rigId);
+    const { filmId, film } = useEditor.getState();
+    const key = r?.source && cameraKey(r.source);
+    if (r?.live && key && filmId && film?.tracks.some((t) => t.id === r.target.track)) rememberCell(filmId, key, r.target);
+  }
+
   function setupNow(r: Rig): CameraSetup | null {
     if (!r.source) return null;
     return { camera: get().labelOf(r.source.id) ?? "Cámara", controls: snapshotControls(r.source.controls()), shot: r.shot };
@@ -521,6 +530,12 @@ export const useCamera = create<CameraState>((set, get) => {
     const editor = useEditor.getState();
     const key = cameraKey(source);
     if (rig(rigId)?.source !== source || !editor.filmId || !key) return;
+    // Its live cell goes where it was in this film, when that track is still there.
+    const at = recallCell(editor.filmId, key);
+    const now = rig(rigId)!;
+    if (at && editor.film?.tracks.some((t) => t.id === at.track) && !(now.live && now.target.track === at.track && now.target.cell === at.cell)) {
+      patch(rigId, { target: { track: at.track, cell: Math.min(at.cell, editor.film.length) }, live: true, seq: newId() });
+    }
     const saved = editor.cameras[key];
     if (saved) {
       if (saved.shot) patch(rigId, { shot: { ...PLAIN_SHOT, ...saved.shot } });
@@ -616,6 +631,7 @@ export const useCamera = create<CameraState>((set, get) => {
       const { cursor, moveTo } = useEditor.getState();
       const watching = cursor.track === r.target.track && cursor.cell === inLoop(r.target).cell;
       patch(rigId, { target });
+      remember(rigId);
       if (watching) moveTo(target.cell, target.track, true);
     },
 
@@ -632,6 +648,7 @@ export const useCamera = create<CameraState>((set, get) => {
       // Choosing a cell shows the camera live there and starts a new sequence of photos
       // (live before picking ends, so a webcam does not turn off in between).
       patch(rigId, { target, seq: newId(), live: true });
+      remember(rigId);
       set({ picking: null });
       useEditor.getState().moveTo(target.cell, target.track);
     },
