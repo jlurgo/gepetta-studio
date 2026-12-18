@@ -1,4 +1,5 @@
-import { type AssetId, type FilmState, type MediaRef, PEAKS_PER_SECOND, type SoundRef, type SoundRun, cellGain, cellValue, clipEnd, soundRate, soundTime } from "@gepetta/core";
+import { type AssetId, type FilmState, type MediaRef, PEAKS_PER_SECOND, type SoundRef, type SoundRun, CELL_VALUES, type CellValues, cellGain, cellValue, clipEnd, soundRate, soundTime } from "@gepetta/core";
+import { pitchShifter, sendsFor } from "./effects";
 import { create } from "zustand";
 import { storage } from "../storage";
 import { storeBlob } from "./ingest";
@@ -167,21 +168,60 @@ export function playRun(ctx: BaseAudioContext, out: AudioNode, buffer: AudioBuff
   }
   gain.gain.setValueAtTime(volumeAt(end - EDGE), Math.max(start + EDGE, end - EDGE));
   gain.gain.linearRampToValueAtTime(0, end);
-  src.connect(gain);
-  // Each cell from its own speaker, when the clip has them.
-  if (sound.pans?.some((p) => p)) {
-    const panner = ctx.createStereoPanner();
-    const panAt = (t: number) => cellValue(run.clip, "pans", run.cell + Math.max(0, Math.min(cells - 1, Math.floor((t - when) * fps + 1e-6))));
-    panner.pan.setValueAtTime(panAt(start), start);
+  // The cell playing at a time of the context, and a value of it followed by a parameter, cell by cell.
+  const cellAt = (t: number) => run.cell + Math.max(0, Math.min(cells - 1, Math.floor((t - when) * fps + 1e-6)));
+  const has = (what: CellValues) => !!sound[what]?.some((v, i) => v !== CELL_VALUES[what] && i < run.clip.length);
+  const follow = (what: CellValues, set: (value: number, t: number, until?: number) => void) => {
+    set(cellValue(run.clip, what, cellAt(start)), start);
     for (let i = 1; i < cells; i++) {
       const t = when + i / fps;
-      const [a, b] = [panAt(t - EDGE), panAt(t)];
+      const [a, b] = [cellValue(run.clip, what, cellAt(t - EDGE)), cellValue(run.clip, what, cellAt(t))];
       if (t - EDGE <= start || a === b) continue;
-      panner.pan.setValueAtTime(a, t - EDGE);
-      panner.pan.linearRampToValueAtTime(b, t + EDGE);
+      set(b, t - EDGE, t + EDGE);
     }
-    gain.connect(panner).connect(out);
-  } else gain.connect(out);
+  };
+  const ramp = (param: AudioParam) => {
+    let last = 0;
+    return (value: number, t: number, until?: number) => {
+      param.setValueAtTime(until === undefined ? value : last, t);
+      if (until !== undefined) param.linearRampToValueAtTime(value, until);
+      last = value;
+    };
+  };
+  let node: AudioNode = src;
+  // Higher or lower, lasting the same.
+  if (has("pitches")) {
+    const shifter = pitchShifter(ctx);
+    follow("pitches", shifter.set);
+    shifter.end(end + 0.3);
+    node.connect(shifter.input);
+    node = shifter.output;
+  }
+  // More or less of its low sounds and of its high ones.
+  for (const [what, type, hz] of [["lows", "lowshelf", 220], ["highs", "highshelf", 3800]] as const) {
+    if (!has(what)) continue;
+    const shelf = ctx.createBiquadFilter();
+    shelf.type = type;
+    shelf.frequency.value = hz;
+    follow(what, ramp(shelf.gain));
+    node = node.connect(shelf);
+  }
+  node.connect(gain);
+  let post: AudioNode = gain;
+  // Each cell from its own speaker, when the clip has them.
+  if (has("pans")) {
+    const panner = ctx.createStereoPanner();
+    follow("pans", ramp(panner.pan));
+    post = gain.connect(panner);
+  }
+  post.connect(out);
+  // Some of it goes on to the track's echo and room.
+  for (const what of ["echoes", "rooms"] as const) {
+    if (!has(what)) continue;
+    const send = ctx.createGain();
+    follow(what, ramp(send.gain));
+    post.connect(send).connect(sendsFor(ctx, out)[what === "echoes" ? "echo" : "room"]);
+  }
   src.start(start, offset + skip * rate, (length - skip) * rate);
   let stopped = false;
   return {

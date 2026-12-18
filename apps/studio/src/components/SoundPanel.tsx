@@ -1,15 +1,91 @@
 import { SequenceCuts } from "./SequenceCuts";
 import { sequenceName } from "./SequencePanel";
 import { moveClips } from "../state/actions";
-import { CurveBar } from "./CurvePicker";
-import { SOUND_CURVES } from "@gepetta/core";
-import { type Clip, clipAt, clipEnd, soundRate, trackVolume } from "@gepetta/core";
+import { CurveBar, useCurveOf } from "./CurvePicker";
+import { CURVE_RANGE, type CellValues, type Clip, clipAt, clipEnd, curvePoints, shiftCurveOps, soundRate, stretchOps, stretchRoom, trackVolume } from "@gepetta/core";
+import { CURVE_LABELS } from "../state/curve";
+import { CurveButton } from "./ShotEditor";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { makeBus } from "../media/mixer";
 import { audio, playRun, soundBuffer } from "../media/sound";
 import { sampleSpectrum, spectrumImage, spectrumNow, useSpectra } from "../media/spectrum";
 import { useEditor } from "../state/editor";
 import { OpacitySlider } from "./TrackPanel";
+
+/** What changes a sound besides its volume: a level each for the whole sound, and a curve to shape it along. */
+const EFFECTS: { v: CellValues; step: number; show(value: number): string; hint: string }[] = [
+  { v: "pitches", step: 0.5, show: (x) => (x ? `${x > 0 ? "+" : ""}${x} semitonos` : "como es"), hint: "Más agudo o más grave, durando lo mismo (12 semitonos: una octava)" },
+  { v: "lows", step: 1, show: (x) => (x ? `${x > 0 ? "+" : ""}${x} dB` : "como son"), hint: "Más o menos graves (el cuerpo del sonido)" },
+  { v: "highs", step: 1, show: (x) => (x ? `${x > 0 ? "+" : ""}${x} dB` : "como son"), hint: "Más o menos agudos (el brillo del sonido)" },
+  { v: "echoes", step: 0.05, show: (x) => (x ? `${Math.round(x * 100)} %` : "sin eco"), hint: "El sonido se repite, cada vez más bajito" },
+  { v: "rooms", step: 0.05, show: (x) => (x ? `${Math.round(x * 100)} %` : "sin sala"), hint: "Como en un salón grande: el sonido queda sonando" },
+];
+
+function EffectLevel({ clip, effect }: { clip: Clip; effect: (typeof EFFECTS)[number] }) {
+  const film = useEditor((s) => s.film)!;
+  const curve = useCurveOf(clip)(effect.v);
+  const first = curvePoints(film, clip, effect.v)[0]?.value ?? 0;
+  const [value, setValue] = useState(first);
+  useEffect(() => setValue(first), [first]);
+  const range = CURVE_RANGE[effect.v]!;
+  const label = CURVE_LABELS[effect.v];
+  const keep = (next: number) => {
+    if (next === first) return;
+    useEditor.getState().commit(shiftCurveOps(film, clip, effect.v, next - first), `${label} de «${clip.name}»`, { plain: true });
+  };
+  return (
+    <label className="tool-size with-curve" title={`${effect.hint}. Mueve toda la curva, con la forma que tenga; doble clic lo deja como es.`}>
+      <span>{label}</span>
+      <input
+        type="range"
+        min={range.min}
+        max={range.max}
+        step={effect.step}
+        value={value}
+        onChange={(e) => setValue(Number(e.target.value))}
+        onPointerUp={() => keep(value)}
+        onKeyUp={() => keep(value)}
+        onBlur={() => keep(value)}
+        onDoubleClick={() => keep(0)}
+      />
+      <span>{effect.show(Math.round(value * 100) / 100)}</span>
+      <CurveButton label={label} {...curve} />
+    </label>
+  );
+}
+
+/** How fast the sound plays: faster it is shorter and higher, slower longer and lower (as a record). */
+function SoundSpeed({ clip }: { clip: Clip }) {
+  const film = useEditor((s) => s.film)!;
+  const rate = soundRate(clip);
+  const [value, setValue] = useState(rate);
+  useEffect(() => setValue(rate), [rate]);
+  const keep = (next: number) => {
+    if (Math.abs(next - rate) < 0.005) return;
+    const room = stretchRoom(film, clip, "end");
+    const by = Math.max(room.min, Math.min(room.max, Math.round((clip.length * rate) / next) - clip.length));
+    if (!by) return setValue(rate);
+    useEditor.getState().commit(stretchOps(film, clip, "end", by), `Velocidad de «${clip.name}»`);
+  };
+  return (
+    <label className="tool-size" title="Más rápido dura menos y suena más agudo; más lento dura más y suena más grave (como un disco). Lo mismo que estirar el sonido desde su esquina de arriba. Doble clic: como es.">
+      <span>Velocidad</span>
+      <input type="range" min={0.5} max={2} step={0.05} value={Math.max(0.5, Math.min(2, value))} onChange={(e) => setValue(Number(e.target.value))} onPointerUp={() => keep(value)} onKeyUp={() => keep(value)} onBlur={() => keep(value)} onDoubleClick={() => keep(1)} />
+      <span>×{Math.round(value * 100) / 100}</span>
+    </label>
+  );
+}
+
+function SoundEffects({ clip }: { clip: Clip }) {
+  return (
+    <div className="sound-effects">
+      <SoundSpeed clip={clip} />
+      {EFFECTS.map((e) => (
+        <EffectLevel key={e.v} clip={clip} effect={e} />
+      ))}
+    </div>
+  );
+}
 
 const seconds = (s: number) => `${s.toLocaleString("es-AR", { maximumFractionDigits: 1 })} s`;
 
@@ -127,7 +203,8 @@ export function SoundDetails({ clip: picked }: { clip: Clip | null }) {
       </label>
       <ClipSpectrum filmId={filmId} clip={clip} fps={fps} />
       <OpacitySlider key={clip.id} what="Volumen de todo el sonido" value={clip.opacity} onCommit={(opacity) => commit([{ type: "clip.update", id: clip.id, patch: { opacity } }])} />
-      <CurveBar clip={clip} vars={SOUND_CURVES} />
+      <SoundEffects key={`fx-${clip.id}`} clip={clip} />
+      <CurveBar clip={clip} vars={["gains", "pans"]} />
       <p className="hint">El volumen y el parlante de cada celda se pintan en la pantalla grande con las herramientas «Volumen» y «Parlante» de la barra.</p>
       <p className="hint">
         Celdas {clip.start + 1}–{clipEnd(clip)} ({clip.length} {clip.length === 1 ? "celda" : "celdas"}, {seconds(clip.length / fps)}) · desde el segundo {seconds(from)} de un sonido de {seconds(ref.duration)}.

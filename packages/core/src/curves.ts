@@ -1,4 +1,4 @@
-import { type Clip, type ClipId, type FilmState, IDENTITY_TRANSFORM } from "./model";
+import { CELL_VALUES, type CellValues, type Clip, type ClipId, type FilmState, IDENTITY_TRANSFORM } from "./model";
 import { type Op, applyOp } from "./ops";
 import { sequenceRun } from "./trim";
 
@@ -7,10 +7,10 @@ import { sequenceRun } from "./trim";
  * the color adjustments, and where, how big and how turned each one is. A
  * sound: the volume and the speaker of each of its cells.
  */
-export type CurveVar = "opacity" | "brightness" | "contrast" | "saturation" | "blacks" | "gamma" | "whites" | "x" | "y" | "scale" | "rotation" | "gains" | "pans";
+export type CurveVar = "opacity" | "brightness" | "contrast" | "saturation" | "blacks" | "gamma" | "whites" | "x" | "y" | "scale" | "rotation" | CellValues;
 
 export const PICTURE_CURVES = ["opacity", "brightness", "contrast", "saturation", "blacks", "gamma", "whites", "x", "y", "scale", "rotation"] as const satisfies readonly CurveVar[];
-export const SOUND_CURVES = ["gains", "pans"] as const satisfies readonly CurveVar[];
+export const SOUND_CURVES = ["gains", "pans", "pitches", "lows", "highs", "echoes", "rooms"] as const satisfies readonly CurveVar[];
 
 /** The values a curve can take (none: any). */
 export const CURVE_RANGE: Partial<Record<CurveVar, { min: number; max: number }>> = {
@@ -23,10 +23,15 @@ export const CURVE_RANGE: Partial<Record<CurveVar, { min: number; max: number }>
   whites: { min: 0, max: 0.9 },
   gains: { min: 0, max: 2 },
   pans: { min: -1, max: 1 },
+  pitches: { min: -12, max: 12 },
+  lows: { min: -18, max: 18 },
+  highs: { min: -18, max: 18 },
+  echoes: { min: 0, max: 1 },
+  rooms: { min: 0, max: 1 },
 };
 
-const SOUND_DEFAULT = { gains: 1, pans: 0 } as const;
-const isSound = (v: CurveVar): v is "gains" | "pans" => v === "gains" || v === "pans";
+const SOUND_DEFAULT = CELL_VALUES;
+const isSound = (v: CurveVar): v is CellValues => v in CELL_VALUES;
 const isEffect = (v: CurveVar): v is "brightness" | "contrast" | "saturation" | "blacks" | "gamma" | "whites" => ["brightness", "contrast", "saturation", "blacks", "gamma", "whites"].includes(v);
 
 /**
@@ -46,7 +51,7 @@ function clamp(v: CurveVar, value: number): number {
   return range ? Math.max(range.min, Math.min(range.max, value)) : value;
 }
 
-function pictureValue(c: Clip, v: Exclude<CurveVar, "gains" | "pans">): number {
+function pictureValue(c: Clip, v: Exclude<CurveVar, CellValues>): number {
   if (v === "opacity") return c.opacity;
   if (isEffect(v)) return c.look?.effects?.find((e) => e.kind === v)?.amount ?? 0;
   return (c.transform ?? IDENTITY_TRANSFORM)[v];

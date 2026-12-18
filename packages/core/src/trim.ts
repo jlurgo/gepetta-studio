@@ -1,4 +1,4 @@
-import { type Clip, type FilmState, clipEnd, clipFrom, soundRate, trackClips } from "./model";
+import { CELL_VALUES, type CellValues, type Clip, type FilmState, clipEnd, clipFrom, soundRate, trackClips } from "./model";
 import type { Op } from "./ops";
 
 /** An end of a sequence: where it starts or where it ends. */
@@ -362,8 +362,8 @@ export function joinOps(film: FilmState, clip: Clip, seq: string): Op[] {
   if (whole) {
     // The two halves of one sound: one clip again, each cell with its volume and speaker.
     const sound = { ...a.sound! };
-    for (const what of ["gains", "pans"] as const) {
-      const fill = what === "gains" ? 1 : 0;
+    for (const what of Object.keys(CELL_VALUES) as CellValues[]) {
+      const fill = CELL_VALUES[what];
       if (a.sound![what] || b.sound![what]) sound[what] = [...Array.from({ length: a.length }, (_, i) => a.sound![what]?.[i] ?? fill), ...(b.sound![what] ?? [])];
     }
     ops.push({ type: "clip.remove", ids: [b.id] }, { type: "clip.update", id: a.id, patch: { length: a.length + b.length, sound } });

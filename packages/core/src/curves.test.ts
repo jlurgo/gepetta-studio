@@ -55,6 +55,13 @@ describe("a sequence's curve", () => {
     expect(values(f, "snd", "gains")).toBe("0* 0.25 0.5 0.75 1* 1");
     expect(f.clips.snd!.sound!.gains).toEqual([0, 0.25, 0.5, 0.75, 1, 1]);
     expect(f.clips.snd!.sound!.keys).toEqual({ gains: [0, 4] });
+    // Its pitch, its lows and highs, its echo and its room go the same way, each within its range.
+    f = run(f, setPointOps(f, f.clips.snd!, "pitches", { clip: "snd", cell: 0 }, -12));
+    f = run(f, setPointOps(f, f.clips.snd!, "pitches", { clip: "snd", cell: 4 }, 40));
+    expect(f.clips.snd!.sound!.pitches).toEqual([-12, -6, 0, 6, 12, 0]);
+    expect(f.clips.snd!.sound!.keys).toEqual({ gains: [0, 4], pitches: [0, 4] });
+    f = run(f, shiftCurveOps(f, f.clips.snd!, "echoes", 0.5));
+    expect(f.clips.snd!.sound!.echoes).toEqual([0.5, 0.5, 0.5, 0.5, 0.5, 0.5]);
   });
 });
 

@@ -19,6 +19,11 @@ export const CURVE_LABELS: Record<CurveVar, string> = {
   rotation: "Giro",
   gains: "Volumen",
   pans: "Parlante (izquierda–derecha)",
+  pitches: "Tono (grave–agudo)",
+  lows: "Graves",
+  highs: "Agudos",
+  echoes: "Eco",
+  rooms: "Sala",
 };
 
 /**

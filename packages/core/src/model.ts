@@ -148,8 +148,18 @@ export interface SoundSlice {
   gains?: number[];
   /** The speaker of each of the clip's cells: -1 left, 1 right (cells past the end: 0, the middle). */
   pans?: number[];
-  /** The cells (from its first) that are control points of its volume's and its speaker's curves. */
-  keys?: { gains?: number[]; pans?: number[] };
+  /** How much higher or lower each cell sounds, in semitones, lasting the same (0 = as it is). */
+  pitches?: number[];
+  /** Each cell's low sounds, louder or softer, in decibels (0 = as they are). */
+  lows?: number[];
+  /** Each cell's high sounds, louder or softer, in decibels (0 = as they are). */
+  highs?: number[];
+  /** How much echo each cell gets: 0 none, 1 as loud as the sound. */
+  echoes?: number[];
+  /** How much of a big room each cell gets (it lingers): 0 none, 1 as loud as the sound. */
+  rooms?: number[];
+  /** The cells (from its first) that are control points of each of those values' curves. */
+  keys?: Partial<Record<CellValues, number[]>>;
   /** How fast it plays: 2 = twice as fast (and higher, as a record sped up); absent = as it is. */
   rate?: number;
 }
@@ -165,7 +175,7 @@ export function soundTime(clip: Clip, cell: number, fps: number): number {
 }
 
 /** What each cell of a sound clip has of its own (see SoundSlice), and its value when it has none. */
-export const CELL_VALUES = { gains: 1, pans: 0 } as const;
+export const CELL_VALUES = { gains: 1, pans: 0, pitches: 0, lows: 0, highs: 0, echoes: 0, rooms: 0 } as const;
 export type CellValues = keyof typeof CELL_VALUES;
 
 /** A value of a sound clip's cell. */
