@@ -3859,3 +3859,45 @@ input[type="range"] {
   background: var(--accent);
   transform: scale(1.15);
 }
+
+/* A sound's controls: name, value and curve button on a line, the slider under them at the panel's
+   whole width (usable however narrow the panel is). */
+.sound-effects {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.sound-effects .tool-size {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto 26px;
+  align-items: center;
+  column-gap: 6px;
+  row-gap: 2px;
+}
+
+.sound-effects .tool-size > span:first-child {
+  grid-column: 1;
+  grid-row: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sound-effects .tool-size > input {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  width: 100%;
+}
+
+.sound-effects .tool-size > input + span {
+  grid-column: 2;
+  grid-row: 1;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.sound-effects .tool-size > button {
+  grid-column: 3;
+  grid-row: 1;
+}

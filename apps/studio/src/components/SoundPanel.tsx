@@ -2,7 +2,7 @@ import { SequenceCuts } from "./SequenceCuts";
 import { sequenceName } from "./SequencePanel";
 import { moveClips } from "../state/actions";
 import { CurveBar, useCurveOf } from "./CurvePicker";
-import { CURVE_RANGE, type CellValues, type Clip, clipAt, clipEnd, curvePoints, shiftCurveOps, soundRate, stretchOps, stretchRoom, trackVolume } from "@gepetta/core";
+import { CELL_VALUES, CURVE_RANGE, type CellValues, type Op, applyOp, type Clip, clipAt, clipEnd, curvePoints, shiftCurveOps, soundRate, stretchOps, stretchRoom, trackVolume } from "@gepetta/core";
 import { CURVE_LABELS } from "../state/curve";
 import { CurveButton } from "./ShotEditor";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -13,8 +13,10 @@ import { useEditor } from "../state/editor";
 import { OpacitySlider } from "./TrackPanel";
 
 /** What changes a sound besides its volume: a level each for the whole sound, and a curve to shape it along. */
-const EFFECTS: { v: CellValues; step: number; show(value: number): string; hint: string }[] = [
-  { v: "pitches", step: 0.5, show: (x) => (x ? `${x > 0 ? "+" : ""}${x} semitonos` : "como es"), hint: "Más agudo o más grave, durando lo mismo (12 semitonos: una octava)" },
+const EFFECTS: { v: CellValues; label?: string; step: number; show(value: number): string; hint: string }[] = [
+  { v: "gains", step: 0.05, show: (x) => `${Math.round(x * 100)} %`, hint: "Más fuerte o más bajo (100 %: como es)" },
+  { v: "pans", label: "Parlante", step: 0.05, show: (x) => (x ? `${x < 0 ? "izquierda" : "derecha"} ${Math.round(Math.abs(x) * 100)} %` : "al medio"), hint: "De qué parlante sale: izquierda, al medio o derecha" },
+  { v: "pitches", label: "Tono", step: 0.5, show: (x) => (x ? `${x > 0 ? "+" : ""}${x} semitonos` : "como es"), hint: "Más agudo o más grave, durando lo mismo (12 semitonos: una octava)" },
   { v: "lows", step: 1, show: (x) => (x ? `${x > 0 ? "+" : ""}${x} dB` : "como son"), hint: "Más o menos graves (el cuerpo del sonido)" },
   { v: "highs", step: 1, show: (x) => (x ? `${x > 0 ? "+" : ""}${x} dB` : "como son"), hint: "Más o menos agudos (el brillo del sonido)" },
   { v: "echoes", step: 0.05, show: (x) => (x ? `${Math.round(x * 100)} %` : "sin eco"), hint: "El sonido se repite, cada vez más bajito" },
@@ -24,14 +26,21 @@ const EFFECTS: { v: CellValues; step: number; show(value: number): string; hint:
 function EffectLevel({ clip, effect }: { clip: Clip; effect: (typeof EFFECTS)[number] }) {
   const film = useEditor((s) => s.film)!;
   const curve = useCurveOf(clip)(effect.v);
-  const first = curvePoints(film, clip, effect.v)[0]?.value ?? 0;
+  // A volume the whole sound had of its own (older films) counts in, and goes into its cells at the first change.
+  const whole = effect.v === "gains" ? clip.opacity : 1;
+  const range = CURVE_RANGE[effect.v]!;
+  const first = Math.min(range.max, (curvePoints(film, clip, effect.v)[0]?.value ?? CELL_VALUES[effect.v]) * whole);
   const [value, setValue] = useState(first);
   useEffect(() => setValue(first), [first]);
-  const range = CURVE_RANGE[effect.v]!;
-  const label = CURVE_LABELS[effect.v];
+  const label = effect.label ?? CURVE_LABELS[effect.v];
   const keep = (next: number) => {
     if (next === first) return;
-    useEditor.getState().commit(shiftCurveOps(film, clip, effect.v, next - first), `${label} de «${clip.name}»`, { plain: true });
+    const fold: Op[] =
+      whole === 1
+        ? []
+        : [{ type: "clip.update", id: clip.id, patch: { opacity: 1, sound: { ...clip.sound!, gains: Array.from({ length: clip.length }, (_, i) => Math.min(range.max, (clip.sound!.gains?.[i] ?? 1) * whole)) } } }];
+    const folded = fold.reduce(applyOp, film);
+    useEditor.getState().commit([...fold, ...shiftCurveOps(folded, folded.clips[clip.id]!, effect.v, next - first)], `${label} de «${clip.name}»`, { plain: true });
   };
   return (
     <label className="tool-size with-curve" title={`${effect.hint}. Mueve toda la curva, con la forma que tenga; doble clic lo deja como es.`}>
@@ -46,7 +55,7 @@ function EffectLevel({ clip, effect }: { clip: Clip; effect: (typeof EFFECTS)[nu
         onPointerUp={() => keep(value)}
         onKeyUp={() => keep(value)}
         onBlur={() => keep(value)}
-        onDoubleClick={() => keep(0)}
+        onDoubleClick={() => keep(CELL_VALUES[effect.v])}
       />
       <span>{effect.show(Math.round(value * 100) / 100)}</span>
       <CurveButton label={label} {...curve} />
@@ -79,8 +88,11 @@ function SoundSpeed({ clip }: { clip: Clip }) {
 function SoundEffects({ clip }: { clip: Clip }) {
   return (
     <div className="sound-effects">
+      {EFFECTS.slice(0, 2).map((e) => (
+        <EffectLevel key={e.v} clip={clip} effect={e} />
+      ))}
       <SoundSpeed clip={clip} />
-      {EFFECTS.map((e) => (
+      {EFFECTS.slice(2).map((e) => (
         <EffectLevel key={e.v} clip={clip} effect={e} />
       ))}
     </div>
@@ -202,10 +214,9 @@ export function SoundDetails({ clip: picked }: { clip: Clip | null }) {
         />
       </label>
       <ClipSpectrum filmId={filmId} clip={clip} fps={fps} />
-      <OpacitySlider key={clip.id} what="Volumen de todo el sonido" value={clip.opacity} onCommit={(opacity) => commit([{ type: "clip.update", id: clip.id, patch: { opacity } }])} />
       <SoundEffects key={`fx-${clip.id}`} clip={clip} />
-      <CurveBar clip={clip} vars={["gains", "pans"]} />
-      <p className="hint">El volumen y el parlante de cada celda se pintan en la pantalla grande con las herramientas «Volumen» y «Parlante» de la barra.</p>
+      <CurveBar clip={clip} vars={[]} />
+      <p className="hint">El volumen y el parlante de cada celda también se pintan en la pantalla grande con las herramientas «Volumen» y «Parlante» de la barra.</p>
       <p className="hint">
         Celdas {clip.start + 1}–{clipEnd(clip)} ({clip.length} {clip.length === 1 ? "celda" : "celdas"}, {seconds(clip.length / fps)}) · desde el segundo {seconds(from)} de un sonido de {seconds(ref.duration)}.
       </p>

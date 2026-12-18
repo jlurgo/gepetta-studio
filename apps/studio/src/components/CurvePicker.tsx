@@ -36,14 +36,16 @@ export function CurveBar({ clip, vars }: { clip: Clip; vars: readonly CurveVar[]
   };
   return (
     <div className="curve-bar">
-      <div className="curve-vars">
-        <span>Curvas</span>
-        {vars.map((x) => (
-          <span key={x} className={`curve-var${curveOf(x).on ? " active" : ""}`}>
-            {CURVE_LABELS[x]} <CurveButton label={CURVE_LABELS[x]} {...curveOf(x)} />
-          </span>
-        ))}
-      </div>
+      {vars.length > 0 && (
+        <div className="curve-vars">
+          <span>Curvas</span>
+          {vars.map((x) => (
+            <span key={x} className={`curve-var${curveOf(x).on ? " active" : ""}`}>
+              {CURVE_LABELS[x]} <CurveButton label={CURVE_LABELS[x]} {...curveOf(x)} />
+            </span>
+          ))}
+        </div>
+      )}
       {leveled && (
         <label className="tool-size" title="Sube o baja toda la curva, con la forma que tiene">
           <span>{CURVE_LABELS[leveled]}</span>
