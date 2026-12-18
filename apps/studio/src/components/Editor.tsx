@@ -397,7 +397,7 @@ function Transport() {
             <button className="icon-btn" onClick={duplicateSelected} title="Repetir a continuación (D)">
               <Icon name="copy" />
             </button>
-            <button className="icon-btn danger" onClick={deleteSelected} title="Borrar la imagen y dejar la celda vacía (⌫ saca la celda de antes y Supr la de acá, y corren lo que sigue)">
+            <button className="icon-btn danger" onClick={deleteSelected} title="Borrar la imagen y dejar la celda vacía (Supr o ⌫ la sacan y corren lo que sigue: ⌫ te deja en la de antes, Supr en la que sigue)">
               <Icon name="trash" />
             </button>
             {selection.length > 1 && <span className="hint">{selection.length} imágenes</span>}

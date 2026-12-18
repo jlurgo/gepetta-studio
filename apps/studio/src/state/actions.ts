@@ -507,11 +507,13 @@ export function deleteSelected() {
 }
 
 /**
- * Backspace and Delete, as when writing: Backspace takes out the cell before
- * the cursor and goes there (a camera shooting to the cursor's cell comes
- * along, so the next photo replaces the one taken out); Delete (`forward`)
- * takes out the cell at the cursor, which stays. What comes after moves one
- * earlier. Picked strokes, columns or several pictures picked go as before.
+ * Backspace and Delete: both take the cursor's cell out of its track (what
+ * comes after moves one earlier); what differs is where the cursor is left:
+ * Backspace goes to the cell before, Delete (`forward`) stays, on the one that
+ * came next. Backspace on an empty cell past the end, or on the cell a camera
+ * is shooting to, takes out the one before instead, taking the camera along
+ * (so the next photo replaces the one taken out). Picked strokes, columns or
+ * several pictures picked go as before.
  */
 export function deleteBack(forward = false) {
   const { film, cursor, selection } = useEditor.getState();
@@ -522,11 +524,19 @@ export function deleteBack(forward = false) {
   if (pickedStrokes(film) || useEditor.getState().columns || selection.some((id) => id !== here?.id)) return deleteSelected();
   // A linked group's tracks lose the cell together.
   const tracks = reach(film, [cursor.track]);
-  const cell = forward ? cursor.cell : cursor.cell - 1;
+  const camera = useCamera.getState();
+  const shooting = camera.rigs.some((r) => {
+    const t = camera.targetOf(r);
+    return tracks.includes(t.track) && t.cell === cursor.cell;
+  });
+  const empty = !tracks.some((t) => clipAt(film, t, cursor.cell));
+  const before = !forward && (empty ? cursor.cell >= film.length : shooting);
+  const cell = before ? cursor.cell - 1 : cursor.cell;
   if (cell < 0) return;
   const ops = shrinkEnd(film, tracks.flatMap((t) => removeCellOps(film, t, cell)), 1);
   if (!ops.length) return;
-  useEditor.getState().commit(ops, `Borrar la celda ${cell + 1}`, { cursor: { track: cursor.track, cell }, selection: [] });
+  const next = forward || before ? cell : Math.max(0, cell - 1);
+  useEditor.getState().commit(ops, `Borrar la celda ${cell + 1}`, { cursor: { track: cursor.track, cell: next }, selection: [] });
   // Cameras shooting to these tracks from there on go one cell earlier too.
   shiftCameras(tracks, cell, -1);
 }
