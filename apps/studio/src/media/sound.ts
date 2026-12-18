@@ -197,12 +197,13 @@ export function playRun(ctx: BaseAudioContext, out: AudioNode, buffer: AudioBuff
     node.connect(shifter.input);
     node = shifter.output;
   }
-  // More or less of its low sounds and of its high ones.
-  for (const [what, type, hz] of [["lows", "lowshelf", 220], ["highs", "highshelf", 3800]] as const) {
+  // More or less of its low sounds, of its middle ones and of its high ones.
+  for (const [what, type, hz] of [["lows", "lowshelf", 220], ["mids", "peaking", 1100], ["highs", "highshelf", 3800]] as const) {
     if (!has(what)) continue;
     const shelf = ctx.createBiquadFilter();
     shelf.type = type;
     shelf.frequency.value = hz;
+    if (type === "peaking") shelf.Q.value = 0.8;
     follow(what, ramp(shelf.gain));
     node = node.connect(shelf);
   }

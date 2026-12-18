@@ -2,7 +2,7 @@ import { SequenceCuts } from "./SequenceCuts";
 import { sequenceName } from "./SequencePanel";
 import { moveClips } from "../state/actions";
 import { CurveBar, useCurveOf } from "./CurvePicker";
-import { CELL_VALUES, CURVE_RANGE, type CellValues, type Op, applyOp, type Clip, clipAt, clipEnd, curvePoints, shiftCurveOps, soundRate, stretchOps, stretchRoom, trackVolume } from "@gepetta/core";
+import { CELL_VALUES, CURVE_RANGE, type CellValues, type Op, applyOp, type Clip, clipAt, clipEnd, curvePoints, setPointOps, shiftCurveOps, soundRate, stretchOps, stretchRoom, trackVolume } from "@gepetta/core";
 import { CURVE_LABELS } from "../state/curve";
 import { CurveButton } from "./ShotEditor";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -18,6 +18,7 @@ const EFFECTS: { v: CellValues; label?: string; step: number; show(value: number
   { v: "pans", label: "Parlante", step: 0.05, show: (x) => (x ? `${x < 0 ? "izquierda" : "derecha"} ${Math.round(Math.abs(x) * 100)} %` : "al medio"), hint: "De qué parlante sale: izquierda, al medio o derecha" },
   { v: "pitches", label: "Tono", step: 0.5, show: (x) => (x ? `${x > 0 ? "+" : ""}${x} semitonos` : "como es"), hint: "Más agudo o más grave, durando lo mismo (12 semitonos: una octava)" },
   { v: "lows", step: 1, show: (x) => (x ? `${x > 0 ? "+" : ""}${x} dB` : "como son"), hint: "Más o menos graves (el cuerpo del sonido)" },
+  { v: "mids", step: 1, show: (x) => (x ? `${x > 0 ? "+" : ""}${x} dB` : "como son"), hint: "Más o menos medios (donde están las voces)" },
   { v: "highs", step: 1, show: (x) => (x ? `${x > 0 ? "+" : ""}${x} dB` : "como son"), hint: "Más o menos agudos (el brillo del sonido)" },
   { v: "echoes", step: 0.05, show: (x) => (x ? `${Math.round(x * 100)} %` : "sin eco"), hint: "El sonido se repite, cada vez más bajito" },
   { v: "rooms", step: 0.05, show: (x) => (x ? `${Math.round(x * 100)} %` : "sin sala"), hint: "Como en un salón grande: el sonido queda sonando" },
@@ -85,12 +86,43 @@ function SoundSpeed({ clip }: { clip: Clip }) {
   );
 }
 
+/** The sound coming up from nothing at its start, or going down to nothing at its end: control points on its volume's curve. */
+function SoundFades({ clip }: { clip: Clip }) {
+  const film = useEditor((s) => s.film)!;
+  const fade = (out: boolean) => {
+    const points = curvePoints(film, clip, "gains");
+    if (points.length < 2) return;
+    // Over a second of it, or half of it when it is shorter.
+    const n = Math.max(1, Math.min(Math.floor(points.length / 2), Math.round(film.settings.fps)));
+    const [edge, inner] = out ? [points.at(-1)!, points.at(-1 - n)!] : [points[0]!, points[n]!];
+    const ops: Op[] = [];
+    let f = film;
+    for (const [at, value] of [[inner, inner.value || 1], [edge, 0]] as const) {
+      const step = setPointOps(f, f.clips[clip.id]!, "gains", at, value);
+      f = step.reduce(applyOp, f);
+      ops.push(...step);
+    }
+    if (ops.length) useEditor.getState().commit(ops, out ? "Fundido de salida" : "Fundido de entrada", { plain: true });
+  };
+  return (
+    <div className="action-row" title="Ponen dos puntos en la curva de volumen, que después se pueden mover en la línea de tiempo">
+      <button className="btn small" onClick={() => fade(false)}>
+        Fundido de entrada
+      </button>
+      <button className="btn small" onClick={() => fade(true)}>
+        Fundido de salida
+      </button>
+    </div>
+  );
+}
+
 function SoundEffects({ clip }: { clip: Clip }) {
   return (
     <div className="sound-effects">
       {EFFECTS.slice(0, 2).map((e) => (
         <EffectLevel key={e.v} clip={clip} effect={e} />
       ))}
+      <SoundFades clip={clip} />
       <SoundSpeed clip={clip} />
       {EFFECTS.slice(2).map((e) => (
         <EffectLevel key={e.v} clip={clip} effect={e} />

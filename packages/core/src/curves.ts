@@ -10,7 +10,7 @@ import { sequenceRun } from "./trim";
 export type CurveVar = "opacity" | "brightness" | "contrast" | "saturation" | "blacks" | "gamma" | "whites" | "x" | "y" | "scale" | "rotation" | CellValues;
 
 export const PICTURE_CURVES = ["opacity", "brightness", "contrast", "saturation", "blacks", "gamma", "whites", "x", "y", "scale", "rotation"] as const satisfies readonly CurveVar[];
-export const SOUND_CURVES = ["gains", "pans", "pitches", "lows", "highs", "echoes", "rooms"] as const satisfies readonly CurveVar[];
+export const SOUND_CURVES = ["gains", "pans", "pitches", "lows", "mids", "highs", "echoes", "rooms"] as const satisfies readonly CurveVar[];
 
 /** The values a curve can take (none: any). */
 export const CURVE_RANGE: Partial<Record<CurveVar, { min: number; max: number }>> = {
@@ -25,6 +25,7 @@ export const CURVE_RANGE: Partial<Record<CurveVar, { min: number; max: number }>
   pans: { min: -1, max: 1 },
   pitches: { min: -12, max: 12 },
   lows: { min: -18, max: 18 },
+  mids: { min: -18, max: 18 },
   highs: { min: -18, max: 18 },
   echoes: { min: 0, max: 1 },
   rooms: { min: 0, max: 1 },

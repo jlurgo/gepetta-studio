@@ -154,6 +154,8 @@ export interface SoundSlice {
   pitches?: number[];
   /** Each cell's low sounds, louder or softer, in decibels (0 = as they are). */
   lows?: number[];
+  /** Each cell's middle sounds (where voices are), louder or softer, in decibels (0 = as they are). */
+  mids?: number[];
   /** Each cell's high sounds, louder or softer, in decibels (0 = as they are). */
   highs?: number[];
   /** How much echo each cell gets: 0 none, 1 as loud as the sound. */
@@ -177,7 +179,7 @@ export function soundTime(clip: Clip, cell: number, fps: number): number {
 }
 
 /** What each cell of a sound clip has of its own (see SoundSlice), and its value when it has none. */
-export const CELL_VALUES = { gains: 1, pans: 0, pitches: 0, lows: 0, highs: 0, echoes: 0, rooms: 0 } as const;
+export const CELL_VALUES = { gains: 1, pans: 0, pitches: 0, lows: 0, mids: 0, highs: 0, echoes: 0, rooms: 0 } as const;
 export type CellValues = keyof typeof CELL_VALUES;
 
 /** A value of a sound clip's cell. */

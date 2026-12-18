@@ -21,6 +21,7 @@ export const CURVE_LABELS: Record<CurveVar, string> = {
   pans: "Parlante (izquierda–derecha)",
   pitches: "Tono (grave–agudo)",
   lows: "Graves",
+  mids: "Medios",
   highs: "Agudos",
   echoes: "Eco",
   rooms: "Sala",
