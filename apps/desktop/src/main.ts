@@ -7,6 +7,7 @@ import { registerDslrIpc } from "./dslr/ipc";
 import { registerRemoteIpc } from "./remote/ipc";
 import { registerUpdates } from "./updates";
 import { registerVideoLinkIpc } from "./videoLink";
+import { registerSoundsIpc } from "./sounds";
 import { registerYouTubeIpc } from "./youtube";
 import { saveFilters, withExtension } from "./saveName";
 
@@ -20,6 +21,7 @@ const disposers: (() => unknown)[] = [];
 let releaseCameras: () => Promise<void> = async () => undefined;
 
 function registerIpc() {
+  registerSoundsIpc(path.join(library.root, "Sonidos"));
   ipcMain.handle("films:list", () => library.list());
   ipcMain.handle("films:load", (_e, id: string) => library.load(id));
   ipcMain.handle("films:save", (_e, id: string, meta: FilmMeta, json: string) => library.save(id, meta, json));

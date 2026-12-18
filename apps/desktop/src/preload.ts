@@ -52,6 +52,10 @@ contextBridge.exposeInMainWorld("gepetta", {
     onProgress: (cb: (received: number, total: number, unit?: "s") => void) => subscribe("video:progress", cb),
     onStatus: (cb: (message: string) => void) => subscribe("video:status", cb),
   },
+  sounds: {
+    catalog: () => ipcRenderer.invoke("sounds:catalog"),
+    read: (file: string) => ipcRenderer.invoke("sounds:read", file),
+  },
   youtube: {
     search: (query: string) => ipcRenderer.invoke("youtube:search", query),
     open: (id: string, at?: number) => ipcRenderer.invoke("youtube:open", id, at),

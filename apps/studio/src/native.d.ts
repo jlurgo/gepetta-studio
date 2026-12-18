@@ -118,6 +118,12 @@ export interface GepettaNative {
     onProgress(cb: (received: number, total: number, unit?: "s") => void): () => void; // event video:progress
     onStatus?(cb: (message: string) => void): () => void; // event video:status
   };
+  /** Sound collections kept in this computer (the folder «Sonidos» next to the films). Absent in older desktop parts. */
+  sounds?: {
+    catalog(): Promise<{ id: string; name: string; sounds: { name: string; files: string[] }[] }[]>; // sounds:catalog
+    /** A take of them ("local:<collection>/<file>"). */
+    read(file: string): Promise<ArrayBuffer>; // sounds:read
+  };
   youtube: {
     /** Videos for a search, or the one of a pasted link. */
     search(query: string): Promise<YouTubeVideo[]>; // youtube:search

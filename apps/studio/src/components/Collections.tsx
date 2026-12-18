@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ANIMATION_DRAG, ANIMATIONS, type EffectAnimation } from "../media/animations";
-import { SFX_DRAG, type SfxCategory, type SfxSound, previewSfx, sfxCatalog } from "../media/sfx";
+import { SFX_DRAG, type SfxCategory, type SfxSound, previewSfx, sfxCatalog, sfxFile } from "../media/sfx";
 import { addToLibrary, animationToLibrary } from "../state/library";
 import { Icon } from "./Icon";
 
@@ -9,10 +9,11 @@ const plain = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerC
 
 /** The category of the sound collection that is music (the «Música» collection); the rest are effects. */
 const MUSIC = "musica";
+/** How many sounds a search shows at most. */
+const MOST = 300;
 
 async function sfxToLibrary(name: string, file: string) {
-  const blob = await fetch(`sfx/${file}`).then((r) => r.blob());
-  await addToLibrary([new File([blob], `${name}.ogg`, { type: "audio/ogg" })], "Sonidos de Gepetta");
+  await addToLibrary([await sfxFile(name, file)], "Sonidos de Gepetta");
 }
 
 /**
@@ -42,10 +43,20 @@ export function SoundCollection({ music = false }: { music?: boolean }) {
     if (!categories) return [];
     const q = plain(query.trim());
     if (!q) return current ? [current] : [];
+    // Every word asked for, in the sound's name or in its category's; no more than MOST of them (there are thousands).
+    const words = q.split(/\s+/);
+    let room = MOST;
     return categories
-      .map((c) => ({ ...c, sounds: c.sounds.filter((s) => plain(s.name).includes(q) || plain(c.name).includes(q)) }))
+      .map((c) => {
+        const cat = plain(c.name);
+        const found = room > 0 ? c.sounds.filter((s) => words.every((w) => plain(s.name).includes(w) || cat.includes(w))) : [];
+        const sounds = found.slice(0, room);
+        room -= sounds.length;
+        return { ...c, sounds, more: found.length - sounds.length };
+      })
       .filter((c) => c.sounds.length);
   }, [categories, current, query]);
+  const cut = query.trim() && shown.reduce((n, c) => n + c.sounds.length, 0) >= MOST;
 
   const keyOf = (c: SfxCategory, s: SfxSound) => `${c.id}/${s.name}`;
   const takeOf = (c: SfxCategory, s: SfxSound) => s.files[takes[keyOf(c, s)] ?? 0]!;
@@ -71,6 +82,7 @@ export function SoundCollection({ music = false }: { music?: boolean }) {
         </div>
       )}
       {failed && <p className="hint">No se pudieron leer los sonidos.</p>}
+      {cut && <p className="hint">Hay más: se muestran los primeros {MOST}. Escribí otra palabra para afinar la búsqueda.</p>}
       {shown.map((c) => (
         <div key={c.id} className="fx-group">
           {query.trim() && <h4>{c.name}</h4>}
