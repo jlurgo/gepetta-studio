@@ -1,4 +1,4 @@
-import { type CellIndex, type Clip, type ClipId, type Edge, CURVE_RANGE, type CurvePoint, type CurveVar, curvePoints, removePointOps, setPointOps, withPoint, clipAt, soundRate, soundTime, sequenceRun, slipOps, slipRoom, stretchOps, stretchRoom, trackClips, trimOps, trimRoom, type GroupId, type Op, PEAKS_PER_SECOND, type TimelineRow, type Track, type TrackId, cellGain, cellIndex, groupTracks, groupWithin, timelineRows, clipEnd, composeTransforms, columnsContain, fadeAt, extendColumns, playedCell, stackAt, toggleColumns, holdsSound, holdsPictures } from "@gepetta/core";
+import { type CellIndex, type Clip, type ClipId, type Edge, CURVE_RANGE, type CurvePoint, type CurveVar, curvePoints, removePointOps, setPointOps, withPoint, clipAt, soundRate, soundTime, sequenceRun, slipOps, slipRoom, stretchOps, stretchRoom, trackClips, trimOps, trimRoom, type GroupId, type Op, PEAKS_PER_SECOND, type TimelineRow, type Track, type TrackId, cellGain, cellIndex, groupTracks, groupWithin, timelineRows, clipEnd, composeTransforms, columnsContain, fadeAt, extendColumns, playedCell, stackAt, toggleColumns, holdsSound, holdsPictures, runAt } from "@gepetta/core";
 import { CURVE_LABELS, curveClip, useCurve } from "../state/curve";
 import { cutAtCursor, joinWith } from "../state/sequences";
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -1095,6 +1095,17 @@ export function Timeline() {
       return;
     }
     if (!p.track || hit) return;
+    // An empty cell of the film: the whole empty stretch it is in, picked (to take it out, mostly).
+    const run = p.cell < film!.length ? runAt(film!, p.track.id, p.cell) : null;
+    if (run && !run.filled) {
+      const editor = useEditor.getState();
+      editor.setSelection([]);
+      editor.setColumns(null);
+      editor.moveTo(run.end - 1, p.track.id);
+      editor.setSpan({ track: p.track.id, anchor: run.start });
+      return;
+    }
+    // Past the end: a picture from a file goes there.
     pickAt.current = { track: p.track.id, cell: p.cell };
     cellInput.current?.click();
   }
