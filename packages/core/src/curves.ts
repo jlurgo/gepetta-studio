@@ -62,12 +62,20 @@ export function curveFits(clip: Clip, v: CurveVar): boolean {
   return isSound(v) === !!clip.sound;
 }
 
+/** The sound clips a sound's curve goes along: itself, or every part of its sequence. */
+function soundParts(film: FilmState, clip: Clip): Clip[] {
+  return clip.seq ? sequenceRun(film, clip).filter((c) => c.sound) : [clip];
+}
+
 /** The curve of `v` along the clip's sequence, place by place (a sound: along that sound). */
 export function curvePoints(film: FilmState, clip: Clip, v: CurveVar): CurvePoint[] {
   if (!curveFits(clip, v)) return [];
   if (isSound(v)) {
-    const keys = new Set(clip.sound!.keys?.[v] ?? []);
-    return Array.from({ length: clip.length }, (_, i) => ({ clip: clip.id, cell: clip.start + i, value: clip.sound![v]?.[i] ?? SOUND_DEFAULT[v], key: keys.has(i) }));
+    // A sound in parts (a cell was taken from its middle, or sounds were joined): along all of them.
+    return soundParts(film, clip).flatMap((c) => {
+      const keys = new Set(c.sound!.keys?.[v] ?? []);
+      return Array.from({ length: c.length }, (_, i) => ({ clip: c.id, cell: c.start + i, value: c.sound![v]?.[i] ?? SOUND_DEFAULT[v], key: keys.has(i) }));
+    });
   }
   return sequenceRun(film, clip).map((c) => ({ clip: c.id, cell: c.start, value: pictureValue(c, v), key: !!c.keys?.includes(v) }));
 }
@@ -91,11 +99,15 @@ export function relax(points: CurvePoint[]): CurvePoint[] {
 function writeOps(film: FilmState, clip: Clip, v: CurveVar, next: CurvePoint[]): Op[] {
   const now = curvePoints(film, clip, v);
   if (isSound(v)) {
-    if (next.every((p, i) => p.value === now[i]!.value && p.key === now[i]!.key)) return [];
-    const keys = { ...clip.sound!.keys, [v]: next.flatMap((p, i) => (p.key ? [i] : [])) };
-    if (!keys[v]!.length) delete keys[v];
-    const { keys: _, ...sound } = clip.sound!;
-    return [{ type: "clip.update", id: clip.id, patch: { sound: { ...sound, [v]: next.map((p) => p.value), ...(Object.keys(keys).length && { keys }) } } }];
+    return soundParts(film, clip).flatMap((c): Op[] => {
+      const mine = next.filter((p) => p.clip === c.id);
+      const was = now.filter((p) => p.clip === c.id);
+      if (mine.every((p, i) => p.value === was[i]!.value && p.key === was[i]!.key)) return [];
+      const keys = { ...c.sound!.keys, [v]: mine.flatMap((p, i) => (p.key ? [i] : [])) };
+      if (!keys[v]!.length) delete keys[v];
+      const { keys: _, ...sound } = c.sound!;
+      return [{ type: "clip.update", id: c.id, patch: { sound: { ...sound, [v]: mine.map((p) => p.value), ...(Object.keys(keys).length && { keys }) } } }];
+    });
   }
   const ops: Op[] = [];
   next.forEach((p, i) => {

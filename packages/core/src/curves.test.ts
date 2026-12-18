@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { curveCommit, curvePoints, removePointOps, setPointOps, shiftCurveOps } from "./curves";
 import { type Clip, type FilmState, IDENTITY_TRANSFORM, PHOTO_TRACK, emptyFilm } from "./model";
 import { type Op, applyOp } from "./ops";
+import { removeCellOps } from "./columns";
 
 const media = { original: "w", proxy: "w", thumb: "w", width: 10, height: 10 };
 const clip = (id: string, track: string, start: number, length: number, extra: Partial<Clip> = {}): Clip => ({ id, track, start, length, media, name: id, visible: true, opacity: 1, transform: IDENTITY_TRANSFORM, ...extra });
@@ -55,6 +56,14 @@ describe("a sequence's curve", () => {
     expect(values(f, "snd", "gains")).toBe("0* 0.25 0.5 0.75 1* 1");
     expect(f.clips.snd!.sound!.gains).toEqual([0, 0.25, 0.5, 0.75, 1, 1]);
     expect(f.clips.snd!.sound!.keys).toEqual({ gains: [0, 4] });
+    // In parts (a cell taken from its middle), the curve goes along all of them.
+    let g = film();
+    for (const op of removeCellOps(g, g.clips.snd!.track, g.clips.snd!.start + 2)) g = applyOp(g, op);
+    const parts = Object.values(g.clips).filter((c) => c.sound).sort((a, b) => a.start - b.start);
+    expect(parts.length).toBe(2);
+    g = run(g, setPointOps(g, parts[0]!, "gains", { clip: parts[0]!.id, cell: parts[0]!.start }, 0));
+    g = run(g, setPointOps(g, g.clips[parts[0]!.id]!, "gains", { clip: parts[1]!.id, cell: parts[1]!.start + 1 }, 1.5));
+    expect(curvePoints(g, g.clips[parts[1]!.id]!, "gains").map((p) => p.value)).toEqual([0, 0.5, 1, 1.5, 1]);
     // Its pitch, its lows and highs, its echo and its room go the same way, each within its range.
     f = run(f, setPointOps(f, f.clips.snd!, "pitches", { clip: "snd", cell: 0 }, -12));
     f = run(f, setPointOps(f, f.clips.snd!, "pitches", { clip: "snd", cell: 4 }, 40));
