@@ -1067,14 +1067,18 @@ export function Timeline() {
     }
   }
 
-  /** Double click: the connected row from the picture on; triple: the whole track from it on. */
+  /**
+   * Double click: the whole sequence the cell is in, pictures or sound alike (a picture on its own:
+   * the connected row from it on); triple: the whole track from it on.
+   */
   function onClick(e: React.MouseEvent) {
     if (e.detail < 2 || !lastDown.current) return;
     const clip = film!.clips[lastDown.current];
     if (!clip) return;
-    const ids = e.detail === 2 ? runFrom(clip) : forwardFrom(clip);
-    useEditor.getState().setSelection(ids);
     anchorRef.current = clip.id;
+    if (e.detail === 2 && clip.seq && !clip.sound) return void pickSequence(clip);
+    if (e.detail === 2 && clip.sound) return;
+    useEditor.getState().setSelection(e.detail === 2 ? runFrom(clip) : forwardFrom(clip));
   }
 
   function onDoubleClick(e: React.MouseEvent) {
@@ -1088,9 +1092,9 @@ export function Timeline() {
     // By the cell, not by what is under the pointer: the timeline holds the pointer since it went down.
     const hit = p.track ? clipAt(film!, p.track.id, p.cell)?.id : undefined;
     if (hit && film!.clips[hit]?.sound) {
-      // The whole sound (to move it, or to see and change all of it).
+      // The whole sound, every part of it (to move it, or to see and change all of it).
       useEditor.getState().setSpan(null);
-      useEditor.getState().setSelection([hit]);
+      useEditor.getState().setSelection(sequenceRun(film!, film!.clips[hit]!).map((c) => c.id));
       useLayers.getState().showClip(film!.clips[hit]!.track);
       return;
     }
