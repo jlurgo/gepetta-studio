@@ -910,7 +910,9 @@ export function Timeline() {
       return;
     }
     if (gesture.kind === "move") {
-      const dx = Math.round((p.x - gesture.x0) / cw);
+      // No further back than the first cell: past it, it stays there (in a loop it goes round instead).
+      const first = loop ? -Infinity : Math.min(...gesture.ids.map((id) => film!.clips[id]?.start ?? 0));
+      const dx = Math.max(-first, Math.round((p.x - gesture.x0) / cw));
       // Rows of tracks between where it was taken and the track under the pointer.
       const from = tracks.findIndex((t) => t.id === film!.clips[gesture.id]?.track);
       const over = p.track ? tracks.findIndex((t) => t.id === p.track!.id) : -1;
