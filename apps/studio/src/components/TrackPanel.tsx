@@ -1,7 +1,7 @@
 import { EFFECTS, Slider } from "./ShotEditor";
 import { useRef as useStepRef } from "react";
 import type { Effect as TrackEffect, Track as EffectsTrack } from "@gepetta/core";
-import { type Clip, type ClipPatch, IDENTITY_TRANSFORM, PHOTO_TRACK, type Track, clipAt, newId, setSequenceOps } from "@gepetta/core";
+import { type Clip, type ClipPatch, IDENTITY_TRANSFORM, PHOTO_TRACK, type Track, clipAt, newId, setSequenceOps, soundCell, holdsSound, holdsPictures } from "@gepetta/core";
 import { useEffect, useRef, useState } from "react";
 import { useEditor } from "../state/editor";
 import { updateTrack, useLayers } from "../state/layers";
@@ -58,6 +58,8 @@ function Details({ track }: { track: Track }) {
   useEffect(() => setName(track.name), [track.name]);
   const update = (patch: Partial<Track>) => updateTrack(track.id, patch);
   const index = film.tracks.findIndex((t) => t.id === track.id);
+  const sound = holdsSound(film, track);
+  const pictures = holdsPictures(film, track);
   const commit = useEditor.getState().commit;
   const t = track.transform;
   const moved = t.x !== 0 || t.y !== 0 || t.rotation !== 0 || t.scale !== 1;
@@ -73,10 +75,10 @@ function Details({ track }: { track: Track }) {
           onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
         />
       </label>
-      <OpacitySlider value={track.opacity} what={track.kind === "sound" ? "Volumen" : "Opacidad"} onCommit={(opacity) => update({ opacity })} />
+      <OpacitySlider value={track.opacity} what={!sound ? "Opacidad" : pictures ? "Opacidad y volumen" : "Volumen"} onCommit={(opacity) => update({ opacity })} />
       <label className="control toggle">
         <input type="checkbox" checked={track.visible} onChange={(e) => update({ visible: e.target.checked })} />
-        <span>{track.kind === "sound" ? "Que suene" : "Visible"}</span>
+        <span>{!sound ? "Visible" : pictures ? "Visible y que suene" : "Que suene"}</span>
       </label>
       <label className="control toggle">
         <input type="checkbox" checked={track.exported} onChange={(e) => update({ exported: e.target.checked })} />
@@ -99,7 +101,7 @@ function Details({ track }: { track: Track }) {
         </div>
       </div>
 
-      {track.kind !== "sound" && <div className="control">
+      {pictures && <div className="control">
         <span>Posición</span>
         <p className="hint">
           Arrastrá el track sobre la imagen para moverlo; las esquinas lo agrandan y el círculo lo gira (con ⇧, en pasos).
@@ -110,7 +112,7 @@ function Details({ track }: { track: Track }) {
         </button>
       </div>}
 
-      {track.kind !== "sound" && <TrackEffects track={track} />}
+      {pictures && <TrackEffects track={track} />}
 
       {track.id !== PHOTO_TRACK && (
         <button
@@ -414,7 +416,10 @@ export function DetailPanel() {
   const clip = useEditor((s) => (s.selection.length === 1 ? (s.film?.clips[s.selection[0]!] ?? null) : null));
   const many = useEditor((s) => s.selection.length > 1);
   const cursorCell = useEditor((s) => s.cursor.cell);
-  const soundTrack = useEditor((s) => s.film?.tracks.find((t) => t.id === s.cursor.track)?.kind === "sound");
+  const soundTrack = useEditor((s) => {
+    const at = s.film?.tracks.find((t) => t.id === s.cursor.track);
+    return !!s.film && !!at && soundCell(s.film, at, s.cursor.cell);
+  });
 
   // Undo can remove the selected track.
   useEffect(() => {

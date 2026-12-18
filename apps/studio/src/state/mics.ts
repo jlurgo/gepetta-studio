@@ -1,4 +1,4 @@
-import { type Clip, IDENTITY_TRANSFORM, type Op, type TrackId, newId } from "@gepetta/core";
+import { type Clip, IDENTITY_TRANSFORM, type Op, type TrackId, clipEnd, holdsPictures, holdsSound, newId } from "@gepetta/core";
 import { create } from "zustand";
 import { ingestSound } from "../media/sound";
 import { newTrackOp } from "./actions";
@@ -260,7 +260,7 @@ export function micLabel(mic: Mic): string {
  */
 function freeTarget(taken: TrackId[], named?: string): GridCursor {
   const { film, cursor } = useEditor.getState();
-  const free = (film?.tracks ?? []).filter((t) => t.kind === "sound" && !taken.includes(t.id));
+  const free = (film?.tracks ?? []).filter((t) => holdsSound(film!, t) && !holdsPictures(film!, t) && !taken.includes(t.id));
   const track = (named && free.find((t) => t.name === named)) || free.find((t) => t.id === cursor.track) || free[0];
   return { track: track?.id ?? "", cell: cursor.cell };
 }
@@ -351,34 +351,11 @@ export function cancelPickingMic() {
   useMics.setState({ picking: null });
 }
 
-/**
- * Moves a microphone's cell. What it records goes in a sound track: a cell of
- * another track gets a new sound track just above it, for the microphone.
- */
+/** Moves a microphone's cell: any cell of any track (see stopRecording for what it finds in its way). */
 export function setMicTarget(id: string, target: GridCursor): boolean {
   const film = useEditor.getState().film;
   const track = film?.tracks.find((t) => t.id === target.track);
   if (!film || !track) return false;
-  if (track.kind !== "sound") {
-    const index = film.tracks.findIndex((t) => t.id === track.id);
-    // Its own sound track, while still empty, goes there; otherwise a new one.
-    const own = micOf(id)?.target.track;
-    const empty =
-      own &&
-      film.tracks.some((t) => t.id === own && t.kind === "sound") &&
-      !Object.values(film.clips).some((c) => c.track === own) &&
-      !useMics.getState().mics.some((m) => m.id !== id && m.target.track === own);
-    if (empty) {
-      const from = film.tracks.findIndex((t) => t.id === own);
-      useEditor.getState().commit([{ type: "track.move", trackId: own, index: from < index ? index - 1 : index }], "Mover el track del micrófono");
-      target = { track: own, cell: target.cell };
-    } else {
-      const name = `Micrófono ${useMics.getState().mics.findIndex((m) => m.id === id) + 1}`;
-      const made = newTrackOp(name, { kind: "sound" });
-      useEditor.getState().commit([made.op, { type: "track.move", trackId: made.id, index }], `Track de sonido «${name}»`);
-      target = { track: made.id, cell: target.cell };
-    }
-  }
   patch(id, { target });
   useEditor.getState().moveTo(target.cell, target.track);
   return true;
@@ -479,8 +456,7 @@ export async function stopRecording() {
   const ops: Op[] = [];
   const clips: Clip[] = [];
   const moved: { micId: string; target: GridCursor }[] = [];
-  let voices = film.tracks.filter((t) => t.kind === "sound" && t.name.startsWith("Voz")).length;
-  const used = new Set<TrackId>();
+  let voices = film.tracks.filter((t) => t.name.startsWith("Voz")).length;
   rec.takes.forEach((take, i) => {
     const got = read[i];
     if (!got) return;
@@ -488,15 +464,18 @@ export async function stopRecording() {
     const from = Math.max(0, (rec.playedAt - take.startedAt + take.delayMs) / 1000 + (take.target.cell - rec.startCell) / fps);
     const length = Math.round((got.ref.duration - from) * fps);
     if (length < 1) return;
-    // Two microphones in one track would cover each other: the second gets a new one.
-    let track: TrackId | undefined = film.tracks.find((t) => t.id === take.target.track && t.kind === "sound" && !used.has(t.id))?.id;
+    // Where its cell is, over whatever is there (as a photo does); two microphones in the same cells
+    // would cover each other, though: the second gets a new track.
+    const end = take.target.cell + length;
+    const covers = (c: Clip) => c.track === take.target.track && c.start < end && clipEnd(c) > take.target.cell;
+    const taken = clips.some(covers);
+    let track: TrackId | undefined = taken ? undefined : film.tracks.find((t) => t.id === take.target.track)?.id;
     const name = rec.video ? "Sonido del video" : `Voz ${++voices}`;
     if (!track) {
       const made = newTrackOp(name, { kind: "sound" });
       ops.push(made.op, { type: "track.move", trackId: made.id, index: 0 });
       track = made.id;
     }
-    used.add(track);
     clips.push({ id: newId(), track, start: take.target.cell, length, media: got.media, name, visible: true, opacity: 1, transform: IDENTITY_TRANSFORM, sound: { ref: got.ref, from } });
     moved.push({ micId: take.micId, target: { track, cell: take.target.cell + length } });
   });

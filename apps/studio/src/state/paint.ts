@@ -242,9 +242,10 @@ function dropSurface() {
 function target(film: FilmState): { track: Track; cell: number; clip: Clip | undefined } | null {
   const { cursor } = useEditor.getState();
   const track = film.tracks.find((t) => t.id === cursor.track);
-  // Nothing to draw on in a sound track.
-  if (track?.kind === "sound") return null;
-  return track ? { track, cell: cursor.cell, clip: clipAt(film, track.id, cursor.cell) } : null;
+  const clip = track && clipAt(film, track.id, cursor.cell);
+  // Nothing to draw on where there is sound.
+  if (clip?.sound) return null;
+  return track ? { track, cell: cursor.cell, clip } : null;
 }
 
 function clipKey(clip: Clip): string {
@@ -542,7 +543,8 @@ export function beginStroke(p: Point, pressure: number, pen: boolean, mods: { al
   if (!film || !isPainting(tool) || tool === "picker") return false;
   const at = target(film);
   if (!at) {
-    if (film.tracks.find((t) => t.id === useEditor.getState().cursor.track)?.kind === "sound") useBusy.getState().notify("Es un track de sonido: para dibujar, elegí un track de imágenes.");
+    const { cursor } = useEditor.getState();
+    if (clipAt(film, cursor.track, cursor.cell)?.sound) useBusy.getState().notify("En esta celda hay sonido: para dibujar, elegí una celda libre o una con imagen.");
     return false;
   }
   if (tool === "clone" && mods.alt) {

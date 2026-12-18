@@ -193,9 +193,7 @@ export function placeFromLibrary(items: LibraryItem[], at: GridCursor): LibraryI
   const sounds = items.filter((i) => i.sound);
   const video = items.find((i) => i.kind === "video") ?? null;
   if (pictures.length) {
-    const track = film.tracks.find((t) => t.id === at.track);
-    if (track?.kind === "sound") useBusy.getState().notify("Las imágenes van en un track de imágenes, no en uno de sonido.", "error");
-    else placeImages(pictures.map((i) => i.media!), pictures.map((i) => i.name), at);
+    placeImages(pictures.map((i) => i.media!), pictures.map((i) => i.name), at);
   }
   if (sounds.length) placeSounds(sounds.map((i) => i.sound!), sounds.map((i) => i.name), pictures.length ? useEditor.getState().cursor : at);
   return video;

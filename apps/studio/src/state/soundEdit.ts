@@ -1,4 +1,4 @@
-import { CELL_VALUES, type CellValues, type Clip, type ClipId, type FilmState, type Op, type TrackId, clipAt, clipEnd, cellValue } from "@gepetta/core";
+import { CELL_VALUES, type CellValues, type Clip, type ClipId, type FilmState, type Op, type TrackId, clipAt, clipEnd, cellValue, soundCell } from "@gepetta/core";
 import { type EditorState, useEditor } from "./editor";
 
 /**
@@ -15,7 +15,7 @@ export interface SoundRange {
 export function soundRange(s: Pick<EditorState, "film" | "cursor" | "span" | "selection">): SoundRange | null {
   const { film, cursor, span, selection } = s;
   const track = film?.tracks.find((t) => t.id === cursor.track);
-  if (!film || track?.kind !== "sound") return null;
+  if (!film || !track || !soundCell(film, track, cursor.cell)) return null;
   if (span?.track === track.id && span.anchor !== cursor.cell) return { track: track.id, start: Math.min(span.anchor, cursor.cell), end: Math.max(span.anchor, cursor.cell) + 1 };
   const picked = selection.length === 1 ? film.clips[selection[0]!] : undefined;
   if (picked?.sound && picked.track === track.id && cursor.cell >= picked.start && cursor.cell < clipEnd(picked)) return { track: track.id, start: picked.start, end: clipEnd(picked) };

@@ -132,8 +132,7 @@ function place(film: FilmState, placed: Clip[]): FilmState {
   let clips = film.clips;
   for (const c of placed) {
     checkPlacement(c);
-    const track = film.tracks[requireTrack(film, c.track)]!;
-    if ((track.kind === "sound") !== !!c.sound) throw new OpError(c.sound ? "El sonido va en un track de sonido" : "Las imágenes no van en un track de sonido");
+    requireTrack(film, c.track);
     clips = carve(clips, c.track, c.start, clipEnd(c), ids, film.settings.fps);
   }
   clips = { ...clips };

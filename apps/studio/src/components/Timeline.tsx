@@ -1,4 +1,4 @@
-import { type CellIndex, type Clip, type ClipId, type Edge, CURVE_RANGE, type CurvePoint, type CurveVar, curvePoints, removePointOps, setPointOps, withPoint, clipAt, soundRate, soundTime, sequenceRun, slipOps, slipRoom, stretchOps, stretchRoom, trackClips, trimOps, trimRoom, type GroupId, type Op, PEAKS_PER_SECOND, type TimelineRow, type Track, type TrackId, cellGain, cellIndex, groupTracks, groupWithin, timelineRows, clipEnd, composeTransforms, columnsContain, fadeAt, extendColumns, playedCell, stackAt, toggleColumns } from "@gepetta/core";
+import { type CellIndex, type Clip, type ClipId, type Edge, CURVE_RANGE, type CurvePoint, type CurveVar, curvePoints, removePointOps, setPointOps, withPoint, clipAt, soundRate, soundTime, sequenceRun, slipOps, slipRoom, stretchOps, stretchRoom, trackClips, trimOps, trimRoom, type GroupId, type Op, PEAKS_PER_SECOND, type TimelineRow, type Track, type TrackId, cellGain, cellIndex, groupTracks, groupWithin, timelineRows, clipEnd, composeTransforms, columnsContain, fadeAt, extendColumns, playedCell, stackAt, toggleColumns, holdsSound, holdsPictures } from "@gepetta/core";
 import { CURVE_LABELS, curveClip, useCurve } from "../state/curve";
 import { cutAtCursor, joinWith } from "../state/sequences";
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -97,6 +97,8 @@ interface HeadProps {
 function TrackHead({ track, current, picked, pickTo, depth, drag, setDrag, drop }: HeadProps & { track: Track; current: boolean; picked: boolean; pickTo(id: TrackId, range: boolean): void }) {
   const selected = useLayers((s) => s.trackId === track.id && s.detail === "track" && s.panel === "detail");
   const dragging = drag?.moved && drag.kind === "track" && drag.id === track.id;
+  // One that only has sound is silenced; with pictures, it is hidden (and its sound with it).
+  const soundOnly = useEditor((s) => !!s.film && holdsSound(s.film, track) && !holdsPictures(s.film, track));
   const pick = (e?: { shiftKey: boolean; metaKey: boolean; ctrlKey: boolean }) => {
     if (e && (e.shiftKey || e.metaKey || e.ctrlKey)) return pickTo(track.id, e.shiftKey);
     useGroups.getState().setPicked([]);
@@ -112,7 +114,7 @@ function TrackHead({ track, current, picked, pickTo, depth, drag, setDrag, drop 
       title={`${track.name}${track.exported ? "" : " (solo referencia: no se exporta)"} — tocá para ver sus ajustes (⇧ o ⌘/Ctrl: elegir varios para agruparlos con Ctrl + G); arrastralo para cambiarlo de lugar`}
       {...handlers}
     >
-      {track.kind === "sound" ? (
+      {soundOnly ? (
         <button className="icon-btn small" onClick={() => updateTrack(track.id, { visible: !track.visible })} title={track.visible ? "Silenciar" : "Que suene"}>
           <Icon name={track.visible ? "sound" : "mute"} size={15} />
         </button>
@@ -1216,7 +1218,7 @@ export function Timeline() {
             <button className="icon-btn small" onClick={() => zoomBy(1.5)} title={`Acercar (${MOD} + rueda, o pellizcar en el pad)`}>
               <Icon name="plus" size={14} />
             </button>
-            {film.tracks.some((t) => t.kind === "sound") && (
+            {film.tracks.some((t) => holdsSound(film, t)) && (
               <button
                 className={`icon-btn small${scrub ? " on" : ""}`}
                 onClick={() => useSound.getState().setScrub(!scrub)}
@@ -1225,7 +1227,7 @@ export function Timeline() {
                 <Icon name={scrub ? "sound" : "mute"} size={14} />
               </button>
             )}
-            {film.tracks.some((t) => t.kind === "sound") && (
+            {film.tracks.some((t) => holdsSound(film, t)) && (
               <button
                 className={`icon-btn small${soundView === "spectrum" ? " on" : ""}`}
                 onClick={() => useSound.getState().setView(soundView === "spectrum" ? "wave" : "spectrum")}

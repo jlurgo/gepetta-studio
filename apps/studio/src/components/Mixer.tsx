@@ -1,4 +1,4 @@
-import { type Group, type Track, groupChain, groupTracks } from "@gepetta/core";
+import { type Group, type Track, groupChain, groupTracks, holdsSound } from "@gepetta/core";
 import { Fragment, useEffect, useRef, useState } from "react";
 import { useEditor } from "../state/editor";
 import { updateTrack } from "../state/layers";
@@ -65,7 +65,7 @@ function GroupStrip({ group, depth, muted }: { group: Group; depth: number; mute
         className="btn small ghost"
         onClick={() => {
           const film = useEditor.getState().film;
-          if (film) void mergeSounds(groupTracks(film, group.id).filter((t) => t.kind === "sound").map((t) => t.id), `Mezcla de ${group.name}`);
+          if (film) void mergeSounds(groupTracks(film, group.id).filter((t) => holdsSound(film, t)).map((t) => t.id), `Mezcla de ${group.name}`);
         }}
         title="Mezcla los sonidos del grupo en uno nuevo (como se oyen) y los silencia"
       >
@@ -131,7 +131,7 @@ export function Mixer() {
   const tracks = film?.tracks;
   const solo = useSound((s) => s.solo);
   const meters = useRef(new Map<string, HTMLSpanElement>());
-  const sounds = (tracks ?? []).filter((t) => t.kind === "sound");
+  const sounds = (tracks ?? []).filter((t) => holdsSound(film!, t));
 
   useEffect(() => {
     let raf = 0;

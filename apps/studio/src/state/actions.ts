@@ -311,8 +311,8 @@ export function placeAnimation(frames: MediaRef[], name: string, at: GridCursor)
 
 /**
  * Sound files (music, effects, voices), one after another from the cursor
- * (or `at`): into that track when it is a sound track, else into a new one
- * at the bottom, named after the first file.
+ * (or `at`), over whatever is there; into a new track at the bottom, named
+ * after the first file, when that track is gone.
  */
 export async function importSounds(files: File[], at?: GridCursor) {
   const { filmId, cursor } = useEditor.getState();
@@ -332,14 +332,14 @@ export async function importSounds(files: File[], at?: GridCursor) {
 
 /**
  * Sounds already in the film's files (from its library), one after another
- * from `at`: into that track when it is a sound track, else into a new one at
- * the bottom, named after the first one.
+ * from `at`, over whatever is there; into a new track at the bottom, named
+ * after the first one, when that track is gone.
  */
 export function placeSounds(read: { ref: SoundRef; media: MediaRef }[], names: string[], from: GridCursor) {
   const film = useEditor.getState().film;
   if (!film || read.length === 0) return;
   const ops: Op[] = [];
-  let track = film.tracks.find((t) => t.id === from.track && t.kind === "sound")?.id;
+  let track = film.tracks.find((t) => t.id === from.track)?.id;
   if (!track) {
     const made = newTrackOp(names[0]!, { kind: "sound" });
     ops.push(made.op, { type: "track.move", trackId: made.id, index: 0 });

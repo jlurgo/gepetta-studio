@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { insertCellsOps, removeCellOps } from "./columns";
 import { cellIndex, stackAt } from "./layers";
-import { duckedAt, soundRuns, trackSounds, trackVolume } from "./sound";
+import { duckedAt, holdsPictures, holdsSound, soundCell, soundRuns, trackSounds, trackVolume } from "./sound";
 import { type Clip, type FilmState, IDENTITY_TRANSFORM, PHOTO_TRACK, cellGain, cellValue, emptyFilm } from "./model";
 import { type Op, applyOp } from "./ops";
 
@@ -62,13 +62,20 @@ describe("sound clips", () => {
     expect(f.clips.p).toMatchObject({ start: 4, length: 1 });
   });
 
-  it("is not drawn, and only goes in sound tracks", () => {
+  it("is not drawn, and goes in any track, next to pictures", () => {
     const f = film();
     expect(stackAt(f, 4).map((s) => s.clipId)).toEqual(["p"]);
-    expect(() => applyOp(f, { type: "clip.place", clips: [clip("x", "s", 20, 1)] })).toThrow();
-    expect(() => applyOp(f, { type: "clip.place", clips: [clip("y", PHOTO_TRACK, 20, 1, 0)] })).toThrow();
+    // A picture in the sound's track, a sound in the pictures' one.
+    const mixed = applyOp(f, { type: "clip.place", clips: [clip("x", "s", 20, 1), clip("y", PHOTO_TRACK, 20, 2, 0)] });
+    expect(stackAt(mixed, 20).map((s) => s.clipId)).toEqual(["x"]);
+    expect(soundRuns(mixed, [20, 21]).map((r) => [r.track, r.clip.id, r.count])).toEqual([[PHOTO_TRACK, "y", 2]]);
+    const [photos, sound] = [mixed.tracks.find((t) => t.id === PHOTO_TRACK)!, mixed.tracks.find((t) => t.id === "s")!];
+    expect([holdsSound(mixed, photos), holdsPictures(mixed, photos), holdsSound(mixed, sound), holdsPictures(mixed, sound)]).toEqual([true, true, true, true]);
+    expect([soundCell(mixed, sound, 20), soundCell(mixed, sound, 3), soundCell(mixed, photos, 4), soundCell(mixed, photos, 21)]).toEqual([false, true, false, true]);
+    // Empty, a track is what it was made for.
+    const before = f.tracks.find((t) => t.id === "s")!;
+    expect([soundCell(f, before, 30), soundCell(f, f.tracks.find((t) => t.id === PHOTO_TRACK)!, 30)]).toEqual([true, false]);
   });
-
   it("plays as runs: cells one after another in a clip go on without a cut", () => {
     const f = film();
     const runs = (cells: number[]) => soundRuns(f, cells).map((r) => `${r.at}:${r.cell}+${r.count}`);

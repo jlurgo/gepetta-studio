@@ -254,7 +254,10 @@ export interface Track {
   effects?: Effect[];
   /** false = reference only (e.g. a video to rotoscope): seen while animating, left out of exports. */
   exported: boolean;
-  /** What its cells hold: pictures (absent) or sound (slices of a sound file, see Clip.sound). */
+  /**
+   * What it was made for, which only tells while it is empty: any track takes pictures and sound
+   * (slices of a sound file, see Clip.sound), one after the other. See holdsSound, holdsPictures.
+   */
   kind?: "sound";
   /** The innermost group it is in (see Group); none = at the top level. */
   group?: GroupId;

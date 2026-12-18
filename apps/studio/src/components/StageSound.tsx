@@ -1,4 +1,4 @@
-import { type FilmState, PEAKS_PER_SECOND, cellGain, cellIndex, clipIn, playedCell, soundRate, soundTime, wrapCell } from "@gepetta/core";
+import { type FilmState, PEAKS_PER_SECOND, cellGain, cellIndex, clipIn, playedCell, soundRate, soundTime, wrapCell, soundCell, trackContents } from "@gepetta/core";
 import { useEffect, useRef } from "react";
 import { peaksNow, useSoundPeaks } from "../media/sound";
 import { sampleSpectrum, spectrumImage, spectrumNow, useSpectra } from "../media/spectrum";
@@ -25,7 +25,7 @@ function draw(canvas: HTMLCanvasElement, filmId: string, film: FilmState, cell: 
   ctx.clearRect(0, 0, w, H);
   const fps = film.settings.fps;
   const index = cellIndex(film);
-  const tracks = film.tracks.filter((t) => t.kind === "sound" && t.visible);
+  const tracks = film.tracks.filter((t) => t.visible);
   if (view === "spectrum") return drawSpectrum(ctx, filmId, film, cell, dpr);
   const bw = (CELL_W - 2) / BARS - 1;
   for (let i = -AROUND; i <= AROUND; i++) {
@@ -61,7 +61,7 @@ function draw(canvas: HTMLCanvasElement, filmId: string, film: FilmState, cell: 
 function drawSpectrum(ctx: CanvasRenderingContext2D, filmId: string, film: FilmState, cell: number, dpr: number) {
   const fps = film.settings.fps;
   const index = cellIndex(film);
-  const tracks = film.tracks.filter((t) => t.kind === "sound" && t.visible);
+  const tracks = film.tracks.filter((t) => t.visible);
   const width = ctx.canvas.width;
   const levels = new Uint8Array(width * ctx.canvas.height);
   for (let i = -AROUND; i <= AROUND; i++) {
@@ -98,7 +98,11 @@ export function StageSound() {
   const view = useSound((s) => s.view);
   const ref = useRef<HTMLCanvasElement>(null);
   // Not while the cursor's sound shows big (see StageSoundView).
-  const hasSound = useEditor((s) => !!s.film?.tracks.some((t) => t.kind === "sound") && s.film.tracks.find((t) => t.id === s.cursor.track)?.kind !== "sound");
+  const hasSound = useEditor((s) => {
+    const film = s.film;
+    const track = film?.tracks.find((t) => t.id === s.cursor.track);
+    return !!film && trackContents(film).sound.size > 0 && !(track && soundCell(film, track, s.cursor.cell));
+  });
 
   useEffect(() => {
     const canvas = ref.current;

@@ -1,4 +1,4 @@
-import { type CellIndex, type FilmState, type Track, type TrackId, cellIndex, clipEnd, clipIn, duckedAt, playedCell, trackSounds, trackVolume } from "@gepetta/core";
+import { type CellIndex, type FilmState, type Track, type TrackId, cellIndex, clipEnd, clipIn, duckedAt, playedCell, trackSounds, trackVolume, holdsSound } from "@gepetta/core";
 import { create } from "zustand";
 import { type Bus, busKey, busLevel, makeBus } from "../media/mixer";
 import { type Voice, audio, playRun, preloadSounds, soundBufferNow } from "../media/sound";
@@ -78,7 +78,7 @@ export const useSound = create<SoundState>((set) => ({
   },
 }));
 
-const hasSound = (film: FilmState) => film.tracks.some((t) => t.kind === "sound");
+const hasSound = (film: FilmState) => film.tracks.some((t) => holdsSound(film, t));
 
 /** Heard now: a sound track that sounds, and is soloed when some are. */
 function heard(film: FilmState, track: Track): boolean {
@@ -154,7 +154,6 @@ function tick() {
       break;
     }
     for (const track of film.tracks) {
-      if (track.kind !== "sound") continue;
       const clip = heard(film, track) ? clipIn(idx.get(track.id) ?? [], cell) : undefined;
       const v = voices.get(track.id);
       // The run goes on.
@@ -175,7 +174,7 @@ function tick() {
     }
     // Tracks that duck: down where the others sound.
     for (const track of film.tracks) {
-      if (!track.duck || track.kind !== "sound") continue;
+      if (!track.duck) continue;
       const down = duckedAt(film, idx, track, cell, (t) => heard(film, t));
       if (live.ducked.get(track.id) === down) continue;
       live.ducked.set(track.id, down);
