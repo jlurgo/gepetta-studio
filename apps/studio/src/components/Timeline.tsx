@@ -11,6 +11,7 @@ import { peaksNow, useSoundPeaks } from "../media/sound";
 import { sampleSpectrum, spectrumImage, spectrumNow, useSpectra } from "../media/spectrum";
 import { useSound } from "../state/sound";
 import { type Mic, cancelPickingMic, micColor, micLabel, pickMic, setMicTarget, useMics } from "../state/mics";
+import { usePaint } from "../state/paint";
 import { MicLive, MicRecording } from "./MicPanel";
 import { renameGroup, setLinked, toggleGroup, useGroups } from "../state/groups";
 import { playbackCell, useEditor } from "../state/editor";
@@ -975,7 +976,13 @@ export function Timeline() {
     if (g.kind === "live" && g.mic) {
       const mic = mics.find((m) => m.id === g.rig);
       if (g.moved && g.to && mic) setMicTarget(mic.id, { track: g.to.track, cell: g.to.cell });
-      else if (!g.moved && p.track) useEditor.getState().moveTo(p.cell, p.track.id);
+      else if (!g.moved && p.track && mic) {
+        // A click shows the microphone's panel.
+        useEditor.getState().moveTo(p.cell, p.track.id);
+        useMics.setState({ activeMic: mic.id });
+        usePaint.getState().setTool("mic");
+        useLayers.setState({ panel: "tool" });
+      }
       return;
     }
     if (g.kind === "live") {
@@ -989,7 +996,14 @@ export function Timeline() {
         useEditor.getState().setSelection([]);
         useEditor.getState().setColumns(null);
         useEditor.getState().moveTo(p.cell, p.track.id);
-        useLayers.getState().showCell(p.track.id);
+        // A click shows the camera's panel.
+        if (rig) {
+          const camera = useCamera.getState();
+          camera.cancelPicking();
+          camera.activate(rig.id);
+          usePaint.getState().setTool("camera");
+          useLayers.setState({ panel: "tool" });
+        } else useLayers.getState().showCell(p.track.id);
       }
       return;
     }
