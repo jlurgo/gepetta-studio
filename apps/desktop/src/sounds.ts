@@ -18,7 +18,8 @@ interface Category {
 /** A take of a local collection, as the app names it: "local:<collection>/<file in it>". */
 const PREFIX = "local:";
 
-async function catalog(root: string): Promise<Category[]> {
+/** Every local collection's categories, their takes named so `takePath` finds them. */
+export async function catalog(root: string): Promise<Category[]> {
   const out: Category[] = [];
   let entries: string[] = [];
   try {
