@@ -109,6 +109,9 @@ export function removeCellOps(film: FilmState, track: TrackId, cell: number): Op
   const held = Object.values(film.clips).find((c) => c.track === track && c.start <= cell && cell < clipEnd(c) && c.length > 1 && !c.sound);
   // A held picture just gets shorter (it stays one picture); a sound loses that slice.
   const ops: Op[] = held ? [{ type: "clip.update", id: held.id, patch: { length: held.length - 1 } }] : [{ type: "cells.clear", start: cell, length: 1, tracks: [track] }];
+  // A sound that loses a slice from its middle stays one sequence, as pictures do: its two parts share one.
+  const cut = Object.values(film.clips).find((c) => c.track === track && c.sound && !c.seq && c.start < cell && cell < clipEnd(c) - 1);
+  if (cut) ops.unshift({ type: "clip.update", id: cut.id, patch: { seq: cut.id } });
   const from = held ? clipEnd(held) : cell + 1;
   if (film.length > from) ops.push({ type: "cells.move", start: from, length: film.length - from, to: from - 1, tracks: [track] });
   return ops;

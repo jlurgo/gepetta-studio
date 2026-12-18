@@ -1225,6 +1225,19 @@ input[type="range"] {
   cursor: grab;
 }
 
+/* The parts of one sound, side by side: one box, with a mark where a bit of it is missing. */
+.tl-clip.joined-before {
+  border-left: 1px dashed var(--muted, rgb(255 255 255 / 0.45));
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+}
+
+.tl-clip.joined-after {
+  border-right: 0;
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
 .tl-clip img {
   height: 100%;
   width: 100%;

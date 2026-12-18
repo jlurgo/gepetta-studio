@@ -44,6 +44,19 @@ describe("sound clips", () => {
     expect(sounds(f)).toEqual(["2+3@0", "5+6@4"]);
   });
 
+  it("stays one sequence when a cell is taken from its middle (its two parts share one)", () => {
+    let f = film();
+    for (const op of removeCellOps(f, "s", 6)) f = applyOp(f, op);
+    const parts = Object.values(f.clips).filter((c) => c.sound).sort((a, b) => a.start - b.start);
+    expect(parts.map((c) => [c.start, c.length])).toEqual([[2, 4], [6, 5]]);
+    expect(new Set(parts.map((c) => c.seq)).size).toBe(1);
+    expect(parts[0]!.seq).toBeTruthy();
+    // From an end it just gets shorter: no sequence needed.
+    let g = film();
+    for (const op of removeCellOps(g, "s", 2)) g = applyOp(g, op);
+    expect(Object.values(g.clips).filter((c) => c.sound).map((c) => c.seq)).toEqual([undefined]);
+  });
+
   it("an empty cell put in splits the sound, which goes on after it", () => {
     let f = film();
     for (const op of insertCellsOps(f, "s", 4, 2)) f = applyOp(f, op);

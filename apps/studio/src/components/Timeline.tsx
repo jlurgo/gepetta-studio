@@ -1416,13 +1416,17 @@ export function Timeline() {
                 const moving = shift(c, lap);
                 const resizing = gesture?.kind === "resize" && gesture.id === c.id ? gesture : null;
                 const fromStart = resizing?.edge === "start" ? resizing.dx : 0;
+                // The parts of one sound (a cell was taken from its middle) show as one, with a mark where a bit is missing.
+                const ends = c.sound && c.seq && !moving ? runEnds.get(c.id) : undefined;
+                const joinedBefore = !!ends && !ends.first;
+                const joinedAfter = !!ends && !ends.last;
                 const length = resizing ? Math.max(1, resizing.length0 + (fromStart ? -fromStart : resizing.dx)) : c.length;
                 return (
                   <div
                     key={`${lap}:${c.id}`}
                     data-clip={c.id}
-                    className={`tl-clip${selected.has(c.id) ? " selected" : ""}${moving ? " moving" : ""}${c.visible ? "" : " off"}`}
-                    style={{ left: (moving?.left ?? (c.start + fromStart) * cw + lapX(lap)) + 1, top: moving?.top ?? topOf(t.id), width: length * cw - 2, height: TRACK_H }}
+                    className={`tl-clip${selected.has(c.id) ? " selected" : ""}${moving ? " moving" : ""}${c.visible ? "" : " off"}${joinedBefore ? " joined-before" : ""}${joinedAfter ? " joined-after" : ""}`}
+                    style={{ left: (moving?.left ?? (c.start + fromStart) * cw + lapX(lap)) + (joinedBefore ? 0 : 1), top: moving?.top ?? topOf(t.id), width: length * cw - (joinedBefore ? 0 : 1) - (joinedAfter ? 0 : 1), height: TRACK_H }}
                     title={`${c.name} · celdas ${c.start + 1}–${c.start + c.length}`}
                   >
                     {c.sound
@@ -1435,14 +1439,14 @@ export function Timeline() {
                             <CellCanvas filmId={filmId} film={film.settings} items={[clipItem(t, c, cell)]} />
                           </div>
                         ))}
-                    {c.sound && cw * length >= 60 && <span className="tl-sound-name">{c.name}</span>}
+                    {c.sound && !joinedBefore && cw * length >= 60 && <span className="tl-sound-name">{c.name}</span>}
                     {!c.sound && length > 1 && cw * length >= 40 && <span className="tl-len">×{length}</span>}
                     {/* Pictures of one sequence: a bar of its color under them, joined from one to the next. */}
                     {/* A sound's edges trim it; a picture's make it last more or less. */}
                     {c.sound ? (
                       <>
-                        <span className="tl-edge start" data-trim="start" title="Recortar el comienzo" />
-                        <span className="tl-edge" data-trim="end" title="Recortar el final" />
+                        {!joinedBefore && <span className="tl-edge start" data-trim="start" title="Recortar el comienzo" />}
+                        {!joinedAfter && <span className="tl-edge" data-trim="end" title="Recortar el final" />}
                       </>
                     ) : (
                       <>
