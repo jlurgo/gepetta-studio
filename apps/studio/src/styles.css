@@ -26,6 +26,17 @@ body {
   margin: 0;
   background: var(--bg);
   overflow: hidden;
+  /* An app, not a page: dragging or double clicking never selects the text of its controls. */
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* What is written in is still selected as text. */
+input,
+textarea,
+[contenteditable] {
+  user-select: text;
+  -webkit-user-select: text;
 }
 
 #root {
